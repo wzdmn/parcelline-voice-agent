@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ParcelLine — cross-border parcel voice hotline (demo)</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:28px;margin:8px 0 4px} .sub{color:#94a3b8;margin:0 0 16px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px}
+  #log{display:flex;flex-direction:column;gap:10px;min-height:280px}
+  .msg{max-width:85%;padding:10px 13px;border-radius:14px;line-height:1.45;white-space:pre-wrap}
+  .agent{background:#164e63;align-self:flex-start;border-bottom-left-radius:4px}
+  .you{background:#334155;align-self:flex-end;border-bottom-right-radius:4px}
+  .row{display:flex;gap:8px;margin-top:14px}
+  input{flex:1;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:16px}
+  button{padding:12px 16px;border:0;border-radius:10px;background:#0891b2;color:#fff;font-weight:600;cursor:pointer}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+  .chip{background:#1e293b;border:1px solid #475569;color:#e2e8f0;padding:7px 11px;border-radius:999px;font-weight:500}
+  .note{color:#94a3b8;font-size:13px;margin-top:14px;line-height:1.5}
+  code{color:#67e8f9}
+</style>
+</head>
+<body>
+<main>
+  <h1>📦 ParcelLine</h1>
+  <p class="sub">A real-time voice hotline for cross-border parcel exceptions,
+  built on Twilio Conversation Relay. This page runs the <em>same dialogue
+  engine</em> as the phone call, in text, so anyone can try it without dialling.</p>
+
+  <div class="chips" id="chips"></div>
+
+  <div class="card">
+    <div id="log"></div>
+    <div class="row">
+      <input id="box" placeholder="Say a tracking ID, e.g. PL2002" autocomplete="off">
+      <button id="send">Send</button>
+      <button id="reset" title="Start a new call">↺ New call</button>
+    </div>
+  </div>
+
+  <p class="note">Synthetic demo data only — no real parcels:
+  <code>PL1001</code> on track · <code>PL2002</code> customs hold ·
+  <code>PL3003</code> address issue · <code>PL4004</code> weather delay ·
+  <code>PL5005</code> out for delivery. Try: look one up, then say
+  “escalate”, “reschedule”, or “add an address note”, and confirm with “yes”.
+  On the phone you can also type the 4 digits on the keypad, and interrupt
+  the agent mid-sentence (barge-in).</p>
+  <p class="note" id="err"></p>
+</main>
+<script>
+const log = document.getElementById('log'), box = document.getElementById('box');
+const sid = 'web-' + Math.random().toString(36).slice(2, 10);
+function add(text, who){ const d=document.createElement('div');
+  d.className='msg '+who; d.textContent=text; log.appendChild(d);
+  d.scrollIntoView({behavior:'smooth', block:'end'}); }
+async function api(payload){
+  const r = await fetch('/api/chat', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({session_id: sid, ...payload})});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function send(text){
+  text = (text ?? box.value).trim(); if(!text) return;
+  add(text, 'you'); box.value='';
+  try{ const d = await api({text}); add(d.reply, 'agent'); }
+  catch(e){ document.getElementById('err').textContent =
+    'Could not reach the ParcelLine server. Start it with: python3 server.py — then open http://localhost:8000'; }
+}
+async function reset(){
+  log.innerHTML='';
+  try{ const d = await api({reset:true}); add(d.reply, 'agent'); }
+  catch(e){ add('Hi, this is ParcelLine. Please say your tracking ID, for example PL2002.', 'agent');
+    document.getElementById('err').textContent =
+    'Server not reachable yet — run: python3 server.py'; }
+}
+['PL1001','PL2002','PL3003','PL4004','PL5005','escalate','reschedule',
+ 'add an address note','yes','goodbye'].forEach(t=>{
+  const b=document.createElement('button'); b.className='chip'; b.textContent=t;
+  b.onclick=()=>send(t); document.getElementById('chips').appendChild(b); });
+document.getElementById('send').onclick=()=>send();
+box.addEventListener('keydown', e=>{ if(e.key==='Enter') send(); });
+document.getElementById('reset').onclick=reset;
+reset();
+</script>
+</body>
+</html>
