@@ -1,43 +1,13 @@
 #!/usr/bin/env python3
-"""ParcelLine server -- Python standard library only, zero pip installs.
-
-Endpoints
-  POST/GET /twiml    TwiML for the Twilio number's Voice webhook:
-                     <Connect><ConversationRelay url="wss://HOST/ws" .../>
-  WS       /ws       Conversation Relay message protocol (see below)
-  POST     /handoff  Conversation Relay `action` target after end-session;
-                     returns TwiML that would route to a human queue
-  GET      /         web demo page (demo.html)
-  POST     /api/chat JSON {"session_id": ..., "text": ...} for the web demo
-  GET      /health   {"ok": true}
-
-Conversation Relay protocol (per Twilio docs / official tutorial):
-  Twilio -> us   {"type":"setup","callSid":...,"from":...,"to":...,
-                  "customParameters":{...}}
-                 {"type":"prompt","voicePrompt":"...","lang":"en-US","last":true}
-                 {"type":"interrupt","utteranceUntilInterrupt":"...",
-                  "durationUntilInterruptMs":1234}
-                 {"type":"dtmf","digit":"2"}
-                 {"type":"error","description":"..."}
-  Us -> Twilio   {"type":"text","token":"...","last":false} ... then
-                 {"type":"text","token":"","last":true}
-                 {"type":"end-session","handoffData":"<json string>"}
-
-The WebSocket layer is a small RFC 6455 implementation (handshake, masked
-client frames, fragmentation, ping/pong, close) so the whole entry runs
-anywhere Python 3.10+ runs -- no FastAPI/uvicorn/websockets install needed
-on the free host or tunnel machine used for judging.
-
-Usage
-  python3 server.py                 # serve on $PORT (default 8000)
-  python3 server.py --simulate      # interactive text-mode call in terminal
-  python3 server.py --simulate "PL2002" "escalate" "yes"   # scripted call
-"""
+"""Local text demo or signed Twilio Conversation Relay server; see README."""
 from __future__ import annotations
 
 import argparse
 import base64
 import hashlib
+import hmac
+import time
+from urllib.parse import parse_qs
 import json
 import os
 import re
@@ -50,10 +20,11 @@ from xml.sax.saxutils import escape as xml_escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dialogue import DialogueEngine, Session, WELCOME, PARCELS  # noqa: E402
+from support import Tickets  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ENGINE = DialogueEngine()
-WEB_SESSIONS: dict[str, Session] = {}
+WEB_SESSIONS: dict[str, tuple[float, Session]] = {}
 LOCK = threading.Lock()
 
 
@@ -62,26 +33,47 @@ def log_event(**fields):
     print(json.dumps(fields, ensure_ascii=False), flush=True)
 
 
-def _mask(number: str | None) -> str:
-    if not number:
-        return ""
-    return "***" + str(number)[-4:]
+def phone_config():
+    """One trusted DNS hostname for the public HTTPS and WSS endpoints."""
+    host = os.environ.get("PARCELLINE_PUBLIC_HOST", "").lower()
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (len(host) > 253 or not re.fullmatch(rf"{label}(?:\.{label})+", host)
+            or not token.strip()):
+        return None
+    return host, token
 
 
-# ---------------------------------------------------------------------------
-# TwiML
-# ---------------------------------------------------------------------------
-def build_twiml(host: str | None = None, ws_url: str | None = None) -> str:
-    """Conversation Relay connect TwiML.
+def verify_twilio(path, signature, params=None):
+    """Only fixed paths, form-encoded callbacks and a query-free WS handshake.
 
-    ws_url (env PARCELLINE_WS_URL) wins; otherwise wss://<host>/ws where
-    host is PARCELLINE_PUBLIC_HOST or the webhook request's Host header.
-    Twilio requires wss:// (TLS) -- a tunnel/host provides that.
+    See https://www.twilio.com/docs/usage/security#validating-requests .
+    Use sorted unique values like Twilio's RequestValidator for form fields.
     """
-    url = ws_url or os.environ.get("PARCELLINE_WS_URL")
-    if not url:
-        h = host or os.environ.get("PARCELLINE_PUBLIC_HOST") or "localhost:8000"
-        url = f"wss://{h}/ws"
+    config = phone_config()
+    if not config or not signature or path not in ("/twiml", "/handoff", "/ws"):
+        return False
+    host, token = config
+    urls = [f"https://{host}{path}"]
+    if path == "/ws":
+        # The TLS terminator sees HTTPS and Conversation Relay dials WSS.
+        # Twilio documents a possible trailing slash for WS signature checks.
+        urls = [f"{scheme}://{host}/ws{suffix}"
+                for scheme in ("wss", "https") for suffix in ("", "/")]
+    fields = "".join(name + value for name in sorted(params or {})
+                     for value in sorted(set(params[name])))
+    for url in urls:
+        digest = hmac.new(token.encode(), (url + fields).encode(), hashlib.sha1).digest()
+        if hmac.compare_digest(base64.b64encode(digest), signature.encode()):
+            return True
+    return False
+
+
+def build_twiml(host: str | None = None, ws_url: str | None = None) -> str:
+    """Build TwiML using only explicit configuration; never trust proxy headers."""
+    if not ws_url and not host:
+        raise ValueError("A public hostname or WS URL is required")
+    url = ws_url or f"wss://{host}/ws"
     hints = ("ParcelLine, tracking, customs, reschedule, escalate, "
              "P L one zero zero one, P L two zero zero two, "
              "P L three zero zero three, P L four zero zero four, "
@@ -93,28 +85,31 @@ def build_twiml(host: str | None = None, ws_url: str | None = None) -> str:
         "interruptible": "any",
         "dtmfDetection": "true",
         "hints": hints,
-        "action": "/handoff",
     }
     attr_text = " ".join(f'{k}="{xml_escape(str(v), {chr(34): "&quot;"})}"'
                          for k, v in attrs.items())
     return ('<?xml version="1.0" encoding="UTF-8"?>'
-            f'<Response><Connect><ConversationRelay {attr_text}>'
+            f'<Response><Connect action="/handoff" method="POST"><ConversationRelay {attr_text}>'
             '<Parameter name="app" value="ParcelLine"/>'
             '</ConversationRelay></Connect></Response>')
 
 
 def build_handoff_twiml(handoff_data: str = "") -> str:
-    """After end-session Twilio POSTs here. In production this would <Dial>
-    a support queue; for the hackathon it speaks the summary and hangs up
-    politely, which also proves the handoff payload arrived."""
-    ref = ""
+    """Repeat the reference from a signed callback. Never claim a transfer."""
     try:
-        ref = json.loads(handoff_data or "{}").get("reference", "")
-    except (ValueError, AttributeError):
-        pass
-    say = ("You have reached the ParcelLine specialist queue. "
-           + (f"Your reference code is {ref}. " if ref else "")
-           + "A specialist would pick up here in production. Goodbye.")
+        data = json.loads(handoff_data or "{}")
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    ref = data.get("reference", "")
+    if isinstance(ref, str) and re.fullmatch(r"REF-PL[0-9]{4}-ESC[A-F0-9]+", ref):
+        say = ("Demo ticket " + DialogueEngine._spell(ref)
+               + ". No live transfer was made. Goodbye.")
+    elif data.get("reason") == "unknown_demo_id":
+        say = "No demo parcel was identified. Please call back with a sample ID. Goodbye."
+    else:
+        say = "Thank you for trying the ParcelLine demo. Goodbye."
     return ('<?xml version="1.0" encoding="UTF-8"?>'
             f'<Response><Say>{xml_escape(say)}</Say><Hangup/></Response>')
 
@@ -133,7 +128,6 @@ class RelaySession:
         self.engine = engine or ENGINE
         self.send = send
         self.session = Session(session_id="pending-setup")
-        self.call_sid = None
         self.generation = 0  # bumped on interrupt to cancel stale replies
 
     def _emit(self, out: list, msg: dict):
@@ -142,52 +136,48 @@ class RelaySession:
             self.send(msg)
 
     def _speak(self, out: list, reply):
-        # Stream sentence-by-sentence so TTS can start early, then the
-        # empty-token last:true sentinel ends the turn.
-        sentences = re.findall(r"[^.!?]+[.!?]?\s*", reply.text)
-        for s in sentences:
-            if s.strip():
-                self._emit(out, {"type": "text", "token": s, "last": False})
-        self._emit(out, {"type": "text", "token": "", "last": True})
+        # Final speech belongs to the signed Connect callback. Sending text
+        # immediately before end can clip the receipt or say goodbye twice.
         if reply.end:
-            self._emit(out, {"type": "end-session",
-                             "handoffData": reply.handoff or "{}"})
+            message = {"type": "end"}
+            if reply.handoff:
+                message["handoffData"] = reply.handoff
+            self._emit(out, message)
+            return
+        sentences = [s for s in re.findall(r"[^.!?]+[.!?]?\s*", reply.text) if s.strip()]
+        for i, sentence in enumerate(sentences):
+            self._emit(out, {"type": "text", "token": sentence,
+                             "last": i == len(sentences) - 1})
 
     def handle_message(self, msg: dict) -> list:
         out: list = []
         if not isinstance(msg, dict):
-            log_event(event="relay_bad_message", call_sid=self.call_sid)
+            log_event(event="relay_bad_message")
             return out
         mtype = msg.get("type")
 
         if mtype == "setup":
-            self.call_sid = msg.get("callSid")
-            self.session.session_id = self.call_sid or "unknown-call"
-            self.session.record("setup", custom=msg.get("customParameters") or {})
-            log_event(event="call_setup", call_sid=self.call_sid,
-                      from_=_mask(msg.get("from")), to=_mask(msg.get("to")))
+            self.session.session_id = "relay"
+            self.session.record("setup")
+            log_event(event="call_setup")
             # No text reply: welcomeGreeting in the TwiML already spoke.
 
         elif mtype == "prompt":
-            if not msg.get("last", True):
+            if msg.get("last") is not True:
                 return out  # partial transcript; wait for the final one
             text = msg.get("voicePrompt", "")
             gen = self.generation
             reply = self.engine.handle(self.session, text)
             if gen != self.generation:
                 return out  # interrupted mid-generation; drop stale reply
-            log_event(event="turn", call_sid=self.call_sid,
-                      caller=text, agent=reply.text,
-                      state=self.session.state)
+            log_event(event="turn", state=self.session.state, end=reply.end)
             self._speak(out, reply)
 
         elif mtype == "interrupt":
             self.generation += 1  # cancel anything still being generated
             self.engine.note_interrupt(
                 self.session, msg.get("utteranceUntilInterrupt", ""))
-            log_event(event="interrupt", call_sid=self.call_sid,
-                      heard=msg.get("utteranceUntilInterrupt", ""),
-                      duration_ms=msg.get("durationUntilInterruptMs"))
+            log_event(event="interrupt")
             # Stay silent; the caller's next prompt drives the next reply.
 
         elif mtype == "dtmf":
@@ -196,13 +186,12 @@ class RelaySession:
                 self._speak(out, reply)
 
         elif mtype == "error":
-            log_event(event="relay_error", call_sid=self.call_sid,
-                      description=msg.get("description"))
+            log_event(event="relay_error")
 
         else:
             # Unknown message: log and ignore. Replying with garbage risks
             # Twilio error 64107 / connection close after repeated junk.
-            log_event(event="relay_unknown", call_sid=self.call_sid, type=mtype)
+            log_event(event="relay_unknown")
         return out
 
 
@@ -247,6 +236,8 @@ def read_frame(rfile):
         length = struct.unpack(">H", rfile.read(2))[0]
     elif length == 127:
         length = struct.unpack(">Q", rfile.read(8))[0]
+    if length > 65536:
+        return None, b""
     mask = rfile.read(4) if masked else b""
     payload = b""
     while len(payload) < length:
@@ -266,18 +257,21 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # keep stdout for structured logs
-        log_event(event="http", method=self.command, path=self.path)
+        log_event(event="http")  # no request target, query string, caller or body
 
     def _send(self, code, body: bytes, content_type: str):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n) if n else b""
+    def _authorized(self, params=None):
+        return verify_twilio(self.path, self.headers.get("X-Twilio-Signature"), params)
+
+    def _denied(self):
+        self._send(403, b"forbidden", "text/plain")
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -288,31 +282,42 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/health":
             self._send(200, b'{"ok": true, "app": "ParcelLine"}',
                        "application/json")
-        elif path == "/twiml":
-            self._send(200, build_twiml(self.headers.get("Host")).encode(),
-                       "text/xml; charset=utf-8")
         elif path == "/api/parcels":
             demo = {k: {"status": v["status"], "exception": v["exception"]}
                     for k, v in PARCELS.items()}
             self._send(200, json.dumps({"synthetic_demo_data": demo}).encode(),
                        "application/json")
         elif path == "/ws":
+            if not self._authorized():
+                return self._denied()
             self._websocket()
         else:
             self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        body = self._body()
-        if path == "/twiml":
-            self._send(200, build_twiml(self.headers.get("Host")).encode(),
-                       "text/xml; charset=utf-8")
-        elif path == "/handoff":
-            from urllib.parse import parse_qs
-            form = parse_qs(body.decode(errors="replace"))
-            handoff = (form.get("HandoffData") or form.get("handoffData")
-                       or [""])[0]
-            log_event(event="handoff", handoff_data=handoff)
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= 65536:
+                raise ValueError
+        except ValueError:
+            self.close_connection = True
+            return self._send(413, b"invalid request size", "text/plain")
+        body = self.rfile.read(size)
+        if path in ("/twiml", "/handoff"):
+            if self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                return self._denied()
+            try:
+                form = parse_qs(body.decode(), keep_blank_values=True, max_num_fields=256)
+            except ValueError:
+                return self._denied()
+            if not self._authorized(form):
+                return self._denied()
+            if path == "/twiml":
+                return self._send(200, build_twiml(phone_config()[0]).encode(),
+                                  "text/xml; charset=utf-8")
+            handoff = (form.get("HandoffData") or [""])[0]
+            log_event(event="connect_end", has_handoff=bool(handoff))
             self._send(200, build_handoff_twiml(handoff).encode(),
                        "text/xml; charset=utf-8")
         elif path == "/api/chat":
@@ -320,25 +325,40 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(body or b"{}")
             except ValueError:
                 data = {}
-            sid = str(data.get("session_id") or "web-demo")
+            if not isinstance(data, dict):
+                return self._send(400, b"expected object", "text/plain")
+            sid = data.get("session_id")
+            if not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,80}", sid):
+                return self._send(400, b"invalid demo session", "text/plain")
             with LOCK:
-                session = WEB_SESSIONS.setdefault(sid, Session(session_id=sid))
+                now = time.monotonic()
+                for old in [k for k, v in WEB_SESSIONS.items() if now - v[0] > 900]:
+                    WEB_SESSIONS.pop(old)
+                if len(WEB_SESSIONS) >= 100 and sid not in WEB_SESSIONS:
+                    WEB_SESSIONS.pop(min(WEB_SESSIONS, key=lambda k: WEB_SESSIONS[k][0]))
+                session = WEB_SESSIONS.get(sid, (now, None))[1] or Session(session_id=sid)
+                receipt = None
                 if data.get("reset"):
-                    session = WEB_SESSIONS[sid] = Session(session_id=sid)
+                    session = Session(session_id=sid)
                     reply_text, end = WELCOME, False
                 else:
-                    reply = ENGINE.handle(session, str(data.get("text", "")))
+                    before = len(session.actions_taken)
+                    reply = ENGINE.handle(session, data.get("text", ""))
+                    if len(session.actions_taken) > before:
+                        receipt = session.actions_taken[-1]["ref"]
                     reply_text, end = reply.text, reply.end
+                WEB_SESSIONS[sid] = (now, session)
                 state = session.state
             self._send(200, json.dumps(
-                {"reply": reply_text, "state": state, "end": end}).encode(),
+                {"reply": reply_text, "state": state, "end": end, "receipt": receipt}).encode(),
                 "application/json")
         else:
             self._send(404, b"not found", "text/plain")
 
     def _websocket(self):
         key = self.headers.get("Sec-WebSocket-Key")
-        if not key:
+        if (not key or self.headers.get("Upgrade", "").lower() != "websocket"
+                or self.headers.get("Sec-WebSocket-Version") != "13"):
             self._send(400, b"websocket upgrade required", "text/plain")
             return
         self.send_response(101, "Switching Protocols")
@@ -368,25 +388,27 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     continue
                 if opcode in (0x1, 0x2, 0x0):
+                    if len(fragments) + len(payload) > 65536:
+                        break
                     fragments += payload
                     if not fin:
                         continue
                     raw, fragments = fragments, b""
                     try:
                         relay.handle_message(json.loads(raw.decode()))
-                    except (ValueError, UnicodeDecodeError) as exc:
-                        log_event(event="relay_bad_json", error=str(exc))
-        except (ConnectionError, BrokenPipeError, OSError) as exc:
-            log_event(event="ws_closed", call_sid=relay.call_sid,
+                    except (ValueError, UnicodeDecodeError):
+                        log_event(event="relay_bad_json")
+        except (OSError, struct.error, IndexError) as exc:
+            log_event(event="ws_closed",
                       error=type(exc).__name__)
         finally:
-            log_event(event="call_ended", call_sid=relay.call_sid,
-                      turns=len(relay.session.log),
-                      actions=relay.session.actions_taken)
+            log_event(event="call_ended", turns=len(relay.session.log),
+                      actions=len(relay.session.actions_taken))
 
 
 def serve(port: int):
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    bind = "0.0.0.0" if phone_config() else "127.0.0.1"
+    server = ThreadingHTTPServer((bind, port), Handler)
     log_event(event="listening", port=port)
     print(f"ParcelLine on http://localhost:{port}  "
           f"(demo /, TwiML /twiml, relay ws /ws)", flush=True)
@@ -436,7 +458,15 @@ def main():
                     default=int(os.environ.get("PORT", "8000")))
     ap.add_argument("--simulate", nargs="*", metavar="TURN",
                     help="text-mode call; give turns or none for interactive")
+    ap.add_argument("--ticket", metavar="REF", help="inspect a synthetic receipt locally")
     args = ap.parse_args()
+    if (os.environ.get("PARCELLINE_PUBLIC_HOST") or os.environ.get("TWILIO_AUTH_TOKEN")) and not phone_config():
+        ap.error("Set both PARCELLINE_PUBLIC_HOST (DNS name only) and TWILIO_AUTH_TOKEN")
+    ENGINE.tickets = Tickets(os.environ.get("PARCELLINE_DB", "parcelline.sqlite3"))
+    if args.ticket:
+        row = ENGINE.tickets.lookup(args.ticket.upper())
+        print(json.dumps(row or {"status": "not found"}))
+        return
     if args.simulate is not None:
         simulate(args.simulate)
     else:

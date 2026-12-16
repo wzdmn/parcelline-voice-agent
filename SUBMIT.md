@@ -1,161 +1,99 @@
-# ParcelLine — Devpost submission pack (Twilio Voice AI Hackathon)
+# ParcelLine | Twilio Voice AI Hackathon submission worksheet
 
-**Deadline: Jan 25, 2027 5:00 PM PT = Jan 26, 2027 09:00 Beijing.**
-Official page: https://twilio.devpost.com/ — Track 1: Voice AI Agent
-(1st $7,500 · 2nd $3,000 · honorable mentions $1,500).
+**Track 1: The Voice AI Agent. Draft only.** Do not submit this worksheet
+or represent a local simulation as a working phone number.
 
-Everything below is paste-ready except the fields marked **[YOU]** (phone
-number, video URL, hosting URL) which only exist after the user steps at
-the bottom. Do not submit until the live-call test passes.
+[Official rules](https://twilio.devpost.com/rules) · Submission deadline:
+**January 25, 2027, 5:00 PM Pacific / January 26, 09:00 Beijing**. Maintain
+free access for judges through **February 16, 2027, 5:00 PM Pacific /
+February 17, 09:00 Beijing**. Check the official page for changes.
 
----
+## Release gates
 
-## Devpost fields
+- [ ] Confirm entrant registration, eligibility, ownership, collaborator
+  credits, rights to third-party services and the dates of the work.
+  If pre-existing, describe significant changes during the submission
+  window with actual commits. Don't claim unverified personal authorship.
+- [ ] Review and publish the exact tested revision in the public
+  [source repository](https://github.com/wzdmn/parcelline-voice-agent);
+  verify GitHub displays the MIT license. Follow the [runbook](README.md).
+- [ ] Configure a reachable HTTPS/WSS host, persistent demo volume, approved
+  Twilio account and inbound number. **Host:** [pending]. **Phone:** [pending].
+- [ ] Complete the live checks below. Record date, tested commit, carrier
+  region, pass/fail and only the synthetic reference. No caller number,
+  private dashboard, Auth Token, recordings or raw production logs in Git.
+- [ ] Record an English demo on a real phone with permission. Publish a
+  **public YouTube** video under 3 minutes. **URL:** [pending]. Check it
+  signed out. Use only authorized material, no unlicensed music or logos.
+- [ ] Enter the description, public repo URL, actual project phone number,
+  test steps and public video URL in Devpost. An architecture diagram is
+  available in the README. Submit only after final review.
+- [ ] Confirm the host and number will stay active through judging.
+  Monitor billing and availability; don't let a tunnel or trial expire.
 
-**Project name:** ParcelLine — a voice hotline for cross-border parcel exceptions
+## Suggested listing
 
-**Tagline (elevator pitch):**
-Call, say your tracking ID, and fix the exception — customs hold, bad
-address, delay — by voice, with confirmation and a reference code. No app,
-no tracking page, no hold music.
+**Name:** ParcelLine
 
-**Track:** Track 1 — Voice AI Agent (Twilio Conversation Relay)
+**Tagline:** A caller can correct a missed delivery by voice, change their
+mind, and leave one verifiable demo ticket.
 
-**Try it / phone number for judges:** **[YOU: +1-XXX-XXX-XXXX after Twilio
-setup]** — call and say "P L two zero zero two" (customs hold), or type
-2002 on the keypad. Other demo parcels: PL1001 on track, PL3003 address
-issue, PL4004 weather delay, PL5005 out for delivery. Synthetic demo data.
-Web demo (same engine, text): **[YOU: https://your-host/]**
+**Problem.** A tracking page can report “address issue” while leaving the
+caller unsure what to do. And an agent that hears “confirm” in “don't
+confirm” can save exactly the wrong apartment.
 
-**Public repo:** https://github.com/wzdmn/parcelline-voice-agent (MIT)
+**What it does.** The caller selects a fictional parcel by voice or keypad.
+ParcelLine explains the exception, reads back the proposed unit and waits
+for a clear yes. A correction discards the first attempt. The confirmed
+request gets an inspectable receipt. No courier is dispatched and no
+human call transfer is promised.
 
-**Video (<3 min, public YouTube):** **[YOU: paste URL]**
+**How it works.** Twilio Conversation Relay supplies speech recognition
+and synthesis. A Python state machine handles lookup and confirmation.
+A small local classifier proposes intent from less predictable wording;
+it never authorizes a write. SQLite stores only the structured sample
+ticket, not the conversation. The web simulator is for rehearsal.
 
-### About the project (paste into "About")
+**Changes to document if applicable.** Compared with the earlier prototype,
+the reviewed changes add signed callbacks and WebSocket setup, protocol
+corrections, a local intent model, cancellation-safe read-back and persistent
+demo receipts. Cite the commits and date range that actually qualify.
 
-#### Inspiration
-"Where is my parcel?" is the most expensive question in cross-border
-e-commerce, and the honest answer is usually an *exception*: a customs
-hold, a missing unit number, a storm-closed hub. A tracking page can show
-that; it can't fix it. I'm an air-traffic-control undergraduate moving
-into supply chain, and ATC runs on exactly the discipline this problem
-needs: identify, read back, confirm before acting, hand off cleanly.
-ParcelLine applies that to parcels — a phone number anyone can call.
+## Judge instructions (replace the number before submission)
 
-#### What it does
-The caller says a tracking ID ("P L two zero zero two") or types the four
-digits. ParcelLine reports status, ETA and the exception in plain
-language, then offers the actions that fit that exception: reschedule
-delivery, add an address note for the courier, or escalate to a human
-specialist. Every action is confirmed out loud ("Say yes to confirm, or
-no to cancel") and ends with a spoken reference code. Escalation sends a
-structured summary (tracking ID, reason, actions taken, reference) as
-Conversation Relay `handoffData` to the specialist queue. Callers can
-barge in mid-sentence; the agent stops, keeps its place, and acknowledges.
-Repeated misunderstanding escalates instead of looping.
+Call **[tested number in international format]**. Use sample data only.
+Say “P L three zero zero three” or key in **3003**. Say “The driver missed
+my apartment number”, then “Unit four B.” When asked to confirm, say
+“No, don't confirm.” Say “Unit five C,” then “Yes.” Listen for the
+reference. Say “Goodbye.” To try the ticket flow, call again, key in
+**2002**, say “Support ticket” and confirm. This is a simulation.
 
-#### How we built it
-Twilio Conversation Relay handles STT/TTS/barge-in/DTMF; our server
-speaks its WebSocket JSON protocol (`setup`/`prompt`/`interrupt`/`dtmf`
-in, streamed `text` tokens and `end-session` out). The dialogue core is a
-deterministic state machine over labelled synthetic parcel data —
-status, ETA and reference codes never come from a model, so the agent
-cannot hallucinate a parcel. An optional LLM hook can phrase replies to
-unrecognised turns, with scripted fallbacks. The whole server is Python
-standard library only (including a small RFC 6455 WebSocket layer):
-zero pip installs, runs on any free host or tunnel. The same engine
-powers a CLI call simulator and a web demo, and 30 unit tests cover the
-dialogue flows, TwiML, relay protocol and WebSocket framing.
+## Live acceptance record
 
-#### Challenges
-Making it feel like a phone call, not a chatbot: interrupt handling that
-drops the truncated turn without losing state, DTMF entry alongside
-speech, spoken-form tracking IDs and reference codes for TTS, and
-confirm-before-act so a misheard "yes" can't reschedule a real delivery.
-Also: keeping the demo honest — synthetic data is labelled everywhere.
+Only mark a row after hearing the result on a real call. Offline tests
+do not validate Twilio speech recognition, TLS, playback or phone routing.
 
-#### Accomplishments
-A complete exception-handling loop (identify → diagnose → act → confirm →
-reference → handoff) in a dependency-free codebase that judges can run in
-30 seconds (`python3 server.py --simulate`) or simply phone.
+| Live test | Pass condition | Evidence |
+| --- | --- | --- |
+| Incoming call | Greeting audible; signed webhook and WS both accepted | Pending |
+| Spoken 3003 | Caller hears missing-unit exception | Pending |
+| Correction | 4B refused, 5C confirmed; only one new 5C receipt, still readable after restart | Pending |
+| Keypad 2002 | Customs exception spoken without reading the ID aloud | Pending |
+| Interrupt | Speak during the status; next turn keeps the same parcel | Pending |
+| Support ticket | Confirm, hear a complete reference, no live transfer claim; signed callback and hangup | Pending |
+| Goodbye | No clipped audio, repeated goodbye, hang or unexpected callback loop | Pending |
+| Outside tester | Another phone can call without account access | Pending |
 
-#### What we learned
-Voice UX is mostly failure design: fallbacks, read-backs and escalation
-paths are the product. And deterministic cores + optional LLM phrasing
-beat LLM-everything when the facts (a parcel's status) must be exact.
+## English recording plan (target 2:20)
 
-#### What's next
-Real carrier/customs APIs behind the same states; proactive outbound
-exception calls ("your parcel is held — say 'fix address'"); multilingual
-prompts for the China→US lane; CRM tickets from the handoff summary.
+| Time | Device / action | Spoken line or purpose |
+| --- | --- | --- |
+| 0:00–0:12 | Show a fictional failed delivery | “One missing apartment number stopped this delivery. What if the caller corrects it mid-call?” |
+| 0:12–0:35 | Show the phone dialing and the real greeting | Say “P L three zero zero three.” Let the agent explain the missing unit. |
+| 0:35–1:15 | Keep the phone and audio continuous | Say “The driver missed my apartment number.” “Unit four B.” “No, don't confirm.” “Unit five C.” “Yes.” Let the reference finish. |
+| 1:15–1:35 | Show the actual local receipt for that call | “The caller changed their mind. Only 5C was saved. This is a demo request, not a real dispatch.” |
+| 1:35–2:05 | Second real call: keypad 2002; interrupt with “Support ticket” | Confirm and let the call end. Trim nonessential waiting, not the response that proves it worked. |
+| 2:05–2:20 | Show the project architecture | “Speech handles the conversation. The model proposes intent. Only the caller's clear yes can create the ticket.” |
 
-**Built with:** Twilio Conversation Relay, Python (standard library),
-WebSockets, TwiML, HTML/JavaScript
-
----
-
-## Demo video script (<3 min, live call in the first 15 s)
-
-Record screen + phone audio (speakerphone near mic, or call recording).
-Keep it one take where possible; captions on.
-
-| Time | Shot / line |
-|---|---|
-| 0:00–0:15 | **Live call first.** Dial the number on camera. Agent: "Hi, this is ParcelLine…" You: "P L two zero zero two." Agent starts: "There is an exception on this parcel: customs hold…" |
-| 0:15–0:35 | **Barge-in.** Interrupt mid-sentence: "Wait — escalate it to a human." Agent: "Sorry about that. Just to confirm…" You: "Yes." Agent gives reference code + specialist queue. |
-| 0:35–0:55 | Title card + one line: "ParcelLine — fix cross-border parcel exceptions by voice." Show the 5 demo parcels table from the README. |
-| 0:55–1:35 | Second call (or web demo side-by-side): PL3003 address issue → "add an address note" → "unit 4B, leave at the front desk" → confirm → reference code. Mention keypad entry works too (type 3003). |
-| 1:35–2:15 | Architecture diagram (README ASCII) + code tour: TwiML webhook, relay `setup/prompt/interrupt/dtmf`, deterministic engine, optional LLM hook, structured call log scrolling. |
-| 2:15–2:40 | Tests: `python3 -m unittest discover -s tests` → 30 passing. Simulator one-liner. |
-| 2:40–2:55 | Close: "Judges: call **[number]**, say P L two zero zero two. Repo is public, MIT. Thanks!" |
-
-Upload **public** (not unlisted/private) to YouTube; paste URL into Devpost.
-
----
-
-## Exact user steps (only you can do these — accounts & phone verification)
-
-1. **Devpost:** register/log in at https://twilio.devpost.com/, click
-   *Join hackathon*, start a Track 1 submission draft early (save fields
-   from this file; submit only after step 6 passes).
-2. **Twilio account:** sign up at twilio.com with your own details and
-   phone verification. Conversation Relay does **not** work on trial
-   accounts — claim the hackathon's **$25 promo code** (see the Devpost
-   page / organizer updates for how) and upgrade the account with it.
-   Do not pay beyond the promo without deciding to.
-3. **Number:** in Twilio Console → Phone Numbers → buy/assign a
-   voice-capable number (promo credit should cover it).
-4. **Host the server** (pick one):
-   - Quickest for testing/video: install ngrok, run
-     `python3 server.py` then `ngrok http 8000`; note the
-     `https://….ngrok.app` host. (Free ngrok hostnames change on restart —
-     update the webhook each time; keep it running while judges may call,
-     or move to a persistent host before submitting.)
-   - Persistent free host: any Python host (e.g. a small VPS/free tier)
-     running `PORT=$PORT python3 server.py` behind HTTPS. Set
-     `PARCELLINE_PUBLIC_HOST=your-host` if needed.
-5. **Webhook:** Twilio Console → your number → Voice Configuration →
-   *A call comes in* → Webhook → `https://your-host/twiml`, HTTP POST →
-   Save.
-6. **Test call (must pass before submitting):** call the number; say
-   "P L two zero zero two"; interrupt mid-sentence; say "escalate", then
-   "yes"; confirm you hear a reference code and the specialist-queue
-   message. Also test keypad: call again, type `3003`, add an address note.
-   Check the server log shows `call_setup` / `turn` / `interrupt` /
-   `handoff` JSON lines.
-7. **Video:** record per the script above (<3 min, live call first),
-   upload public to YouTube.
-8. **Submit on Devpost before Jan 26, 2027 09:00 Beijing:** paste the
-   fields above, add phone number, video URL, repo URL
-   (https://github.com/wzdmn/parcelline-voice-agent), select Track 1,
-   submit, and screenshot the confirmation. Keep the server/host running
-   through judging; if using ngrok, keep the tunnel up or switch to a
-   persistent host and update the webhook + Devpost number note.
-
-### Notes / honesty checklist
-- Demo parcel data is synthetic and labelled as such in README, demo page
-  and submission text — do not present it as live carrier data.
-- No phone number is claimed until step 3 is done; never invent one.
-- If the promo code or Conversation Relay access fails, fall back to
-  asking organizers on the Devpost discussion board early — do not pay
-  for upgrades without a deliberate decision.
+If either call takes longer than expected, cut the second example rather
+than speed up speech or substitute a simulated recording.
