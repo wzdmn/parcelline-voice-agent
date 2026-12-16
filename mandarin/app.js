@@ -28,16 +28,18 @@
     activeId = ticket.id;
     return ticket;
   }
-  function move(ticket, code) {
+  function move(ticket, code, transition = O.advance) {
     try {
       const rows = read(), i = rows.findIndex(row => row.id === ticket.id);
-      if (i < 0 || rows[i].id !== activeId || JSON.stringify(rows[i].history) !== JSON.stringify(ticket.history))
+      if (i < 0 || rows[i].id !== activeId || JSON.stringify(rows[i]) !== JSON.stringify(ticket))
         throw new Error("Stale action");
-      rows[i] = O.advance(rows[i], code);
+      rows[i] = transition(rows[i], code);
       write(rows);
       render();
+      return true;
     } catch {
       $("tracking-error").textContent = "未能推进。请从本机工单重新打开该轮演练，并检查存储权限。";
+      return false;
     }
   }
 
@@ -119,7 +121,15 @@
       box.append(list);
       return;
     }
-    const {current,events,options} = O.inspect(ticket);
+    const {current,events,options,receipt} = O.inspect(ticket);
+    if (receipt || current.code === "request" || current.code === "unresolved") {
+      $("route").textContent = current.name;
+      $("reason").textContent = current.hint;
+      $("eta-label").textContent = receipt?.eta ? "已受理窗口 · 模拟" : "派送安排 · 模拟";
+      $("eta").textContent = receipt?.eta || "暂无已确认窗口";
+    } else if (current.code === "accept" || current.code === "signed") {
+      $("eta-label").textContent = "已受理窗口 · 模拟";
+    }
     $("state").textContent = current.name;
     box.append(node("p", ticket.id + (ticket.unit ? " · 门牌 " + ticket.unit : " · 未补录"), "sub"),
       node("h3", current.code === "signed" ? "本轮模拟已结案" : "负责人：" + current.owner),
@@ -137,6 +147,16 @@
       button.onclick = () => move(ticket,code);
       actions.append(button);
     }
+    if (ticket.scene === "today" && (current.code === "request" || receipt)) {
+      const button = node("button",receipt ? "查看本票回执与交接" : "10 分钟未回，转入跟进");
+      button.type = "button";
+      button.onclick = () => {
+        if (!receipt && !move(ticket,"timeout",O.follow)) return;
+        $("receipts").focus({preventScroll:true});
+        $("receipts").scrollIntoView({block:"start"});
+      };
+      actions.append(button);
+    }
   }
   function render() {
     const decision = plan(), manual = decision.route === "review";
@@ -147,6 +167,7 @@
       + " · " + (currentScene.authorized ? "已授权" : "授权待核验");
     $("route").textContent = "处置建议：" + decision.label;
     $("reason").textContent = decision.reason; $("eta").textContent = decision.eta;
+    $("eta-label").textContent = manual ? "派送安排 · 模拟" : "拟申请窗口 · 模拟";
     $("manual").hidden = !manual || !!activeId;
     $("collect").hidden = manual || !!activeId;
     $("pending").hidden = !state.pending;
@@ -161,7 +182,9 @@
     const old = legacy();
     $("count").textContent = String(rows.length + old.length);
     $("clear").hidden = !(rows.length + old.length);
-    track(rows.find(t => t.id === activeId));
+    const activeTicket = rows.find(t => t.id === activeId);
+    track(activeTicket);
+    globalThis.ParcelReceiptView.show(activeTicket,(ticket,code) => move(ticket,code,O.follow));
     for (const row of rows) {
       const {current} = O.inspect(row);
       const b = node("button","");
@@ -192,7 +215,7 @@
     message("user", text);
     const next = F.reduce(state, text, unit => start("confirm",unit));
     state = next.state;
-    const reply = next.text + (state.pending ? "预计窗口为" + plan().eta + "。" : "");
+    const reply = next.text + (state.pending ? "拟申请的窗口为" + plan().eta + "，还需承运商受理。" : "");
     message("bot",reply); render(); speak(reply);
     if (next.ticket) focusCase();
   }

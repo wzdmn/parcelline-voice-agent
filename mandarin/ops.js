@@ -52,6 +52,18 @@
     const {scene, unit, id, at, history} = ticket;
     assert(typeof scene === "string" && Object.hasOwn(scenes, scene));
     assert(typeof id === "string" && /^PL-[A-Z0-9-]{4,30}$/.test(id) && Number.isSafeInteger(at) && at > 0);
+    // A follow-up can only branch from this actual, already requested same-day case.
+    // Persist action codes only. Replaying the whole branch prevents re-entering
+    // the basic accept/sign path after the receipt was put on hold.
+    if (Array.isArray(history) && history[2] === "follow") {
+      assert(scene === "today" && history[1] === "request" && history.length > 3 && history.length <= 21);
+      const base = inspect({...ticket, history:history.slice(0,2)});
+      const receipt = root.ParcelReceipts.replay(history.slice(3));
+      const last = receipt.log.at(-1);
+      const current = {code:receipt.signed ? "signed" : "follow", name:receipt.status,
+        actor:last.actor, owner:receipt.owner, hint:receipt.task, time:time(receipt.now)};
+      return {...base, current, events:[...base.events,current], options:[], receipt};
+    }
     const facts = scenes[scene], plan = decide(facts);
     const manual = plan.route === "review";
     assert(Array.isArray(history) && history.length >= 1 && history.length <= 4);
@@ -87,6 +99,14 @@
     inspect(updated);
     return updated;
   }
+  function follow(ticket, action) {
+    const {current,receipt} = inspect(ticket);
+    assert(ticket.scene === "today" && (current.code === "request" || receipt));
+    const history = [...ticket.history,...(receipt ? [] : ["follow"]),action];
+    const updated = {...ticket,history};
+    inspect(updated);
+    return updated;
+  }
   function restore(items) {
     if (!Array.isArray(items)) return [];
     const seen = new Set(), out = [];
@@ -102,5 +122,5 @@
     }
     return out;
   }
-  root.ParcelOps = {CUTOFF, DEADLINE, scenes, windows, time, decide, start, advance, inspect, restore};
+  root.ParcelOps = {CUTOFF, DEADLINE, scenes, windows, time, decide, start, advance, follow, inspect, restore};
 })(globalThis);

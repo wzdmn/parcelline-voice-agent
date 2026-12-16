@@ -159,3 +159,89 @@ test("queue page: advance, stale click, finish, inspect old and refused parcels,
   assert.equal(read()[0].unit,"502");
   assert.equal(get("audit").children.length,30);
 });
+
+const byLabel = (ui,pattern) => {
+  const match = ui.get("r-actions").children.find(x => pattern.test(x.textContent));
+  assert.ok(match,"missing receipt action: " + pattern);
+  return match.onclick;
+};
+function requestToday(storage = new Map()) {
+  const ui = boot(storage);
+  ui.send("五零二");
+  ui.get("approve").onclick();
+  ui.get("actions").children[0].onclick();
+  assert.equal(ui.get("eta").textContent,"暂无已确认窗口");
+  assert.match(ui.get("r-mode").textContent,/正在跟进本机工单/);
+  return ui;
+}
+test("page: delayed receipt sticks to the real local ticket, deduplicates stale clicks, and survives reload", () => {
+  const storage = new Map();
+  const ui = requestToday(storage);
+  const earlier = ui.get("actions").children[0].onclick;
+  ui.get("actions").children[2].onclick();
+  earlier();
+  assert.equal(ui.read().length,1);
+  assert.match(ui.get("r-owner").textContent,/异常专员.*15:45/);
+  assert.equal(ui.get("r-accepted").textContent,"0");
+  const old = byLabel(ui,/迟到/);
+  old(); old();
+  assert.match(ui.get("r-last").textContent,/发生 15:26.*收到 15:34/);
+  assert.equal(ui.get("eta").textContent,"暂无已确认窗口");
+  assert.equal(ui.read()[0].history.filter(code=>code==="late").length,1);
+  byLabel(ui,/重复/)();
+  byLabel(ui,/补到/)();
+  assert.equal(ui.get("r-sent").textContent,"1");
+  assert.equal(ui.get("r-accepted").textContent,"0");
+  const restored = boot(storage);
+  restored.get("tickets").children[0].onclick();
+  assert.match(restored.get("state").textContent,/待核实/);
+  assert.doesNotMatch(restored.get("r-note").textContent,/502|五零二/);
+  byLabel(restored,/核实原单/)();
+  assert.equal(restored.get("r-accepted").textContent,"1");
+  assert.equal(restored.get("r-signed").textContent,"0");
+  assert.equal(restored.get("eta").textContent,"今日 17:00–20:00");
+  byLabel(restored,/模拟签收/)();
+  assert.equal(restored.get("state").textContent,"模拟签收");
+  assert.equal(restored.get("r-signed").textContent,"1");
+  assert.equal(restored.get("r-actions").children.length,0);
+  assert.equal(restored.read().length,1);
+});
+
+test("page: independent replay cannot overwrite a draft or rebind a stale action; old A cannot confirm B", () => {
+  const ui=boot();
+  ui.send("五零二");
+  const old=byLabel(ui,/按时/);
+  for (const pattern of [/仍未回复/,/仍无回复/,/核实 A 单/,/同意明早/,/提交明早/,/旧回执/]) byLabel(ui,pattern)();
+  assert.match(ui.get("r-last").textContent,/不能用来确认 B/);
+  assert.equal(ui.get("r-sent").textContent,"2");
+  assert.equal(ui.get("r-accepted").textContent,"0");
+  assert.equal(ui.get("r-cases").children.length,3);
+  byLabel(ui,/按时/)();
+  assert.match(ui.get("r-customer").textContent,/明日 09:00/);
+  byLabel(ui,/模拟签收/)();
+  assert.match(ui.get("r-task").textContent,/晚于原承诺/);
+  byLabel(ui,/重来/)();
+  assert.equal(ui.get("r-log").children.length,1);
+  assert.equal(ui.get("proposed").textContent,"502");
+  assert.equal(ui.read().length,0);
+  ui.get("approve").onclick();
+  ui.get("actions").children[0].onclick();
+  old();
+  assert.deepEqual(ui.read()[0].history,["confirm","request"]);
+});
+
+test("page: refused storage and stale tab cannot promote a pending receipt", () => {
+  const storage = new Map();
+  const ui=requestToday(storage);
+  const second = boot(storage);
+  second.get("tickets").children[0].onclick();
+  byLabel(ui,/仍未回复/)();
+  byLabel(second,/按时/)();
+  assert.match(second.get("r-error").textContent,/没有保存/);
+  assert.equal(ui.read()[0].history.at(-1),"timeout");
+  storage.set=()=>{ throw new Error("quota"); };
+  byLabel(ui,/迟到/)();
+  assert.match(ui.get("r-error").textContent,/没有保存/);
+  assert.match(ui.get("r-status").textContent,/超时/);
+  assert.equal(ui.get("r-accepted").textContent,"0");
+});
