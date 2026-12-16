@@ -3,19 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策和履约跟踪。">
+  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策、有限容量排队和履约跟踪。">
   <title>ParcelLine · 末端履约工作台</title>
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="queue.css">
   <script defer src="flow.js"></script>
   <script defer src="ops.js"></script>
   <script defer src="cases.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="queue.js"></script>
+  <script defer src="queue-ui.js"></script>
 </head>
 <body>
 <main>
   <header>
     <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#19665b" d="M2 9 18 0l16 9v18L18 36 2 27z"/><path fill="none" stroke="#fff" stroke-width="2" d="m2 9 16 9 16-9M18 18v18"/><path fill="#f5ab51" d="M10 4.5 26 13.5v7l4-2.25v-7L14 2.25z"/></svg>ParcelLine</div>
-    <a href="#compare">30 票对照 <span aria-hidden="true">↘</span></a>
+    <nav aria-label="模拟实验">
+      <a href="#queue">多票调度 <span aria-hidden="true">↘</span></a>
+      <a href="#compare">30 票对照 <span aria-hidden="true">↘</span></a>
+    </nav>
     <span class="badge">模拟环境</span>
   </header>
   <section class="hero" aria-labelledby="headline">
@@ -120,6 +126,65 @@
     </div>
     <p class="sub">最近 20 轮演练，点击可继续跟进。只保存在此浏览器。</p>
     <div id="tickets"></div>
+  </section>
+  <section class="card" id="queue" aria-labelledby="q-title">
+    <div class="row">
+      <h2 id="q-title"><span class="num">03</span> 多票调度 · 截单前先帮谁？</h2>
+      <span class="chip" id="q-clock"></span>
+    </div>
+    <p class="sub">独立模拟 9 票异常，不改本机工单。15:20 开始，每 10 分钟一轮，16:00 截单。两种排法用同一批票、同样的名额和回执。</p>
+    <div class="q-inputs">
+      <label>每轮名额
+        <select id="q-capacity">
+          <option value="0">0 票</option>
+          <option value="1" selected>1 票</option>
+          <option value="2">2 票</option>
+          <option value="4">4 票</option>
+        </select>
+      </label>
+      <label>模拟回执
+        <select id="q-scenario">
+          <option value="normal" selected>申请后均受理</option>
+          <option value="blocked">Q04、Q05 拒单</option>
+        </select>
+      </label>
+      <span class="sub">改参数会从头重排</span>
+    </div>
+    <div class="q-panels">
+      <div class="q-lane">
+        <div class="row"><h3>先到先办</h3><strong id="q-fifo-count"></strong></div>
+        <ol class="q-slots" id="q-fifo-slots" aria-label="先到先办各轮申请"></ol>
+        <p class="sub" id="q-fifo-stats"></p>
+      </div>
+      <div class="q-lane q-risk">
+        <div class="row"><h3>余量最少优先</h3><strong id="q-risk-count"></strong></div>
+        <ol class="q-slots" id="q-risk-slots" aria-label="余量最少优先各轮申请"></ol>
+        <p class="sub" id="q-risk-stats"></p>
+      </div>
+    </div>
+    <div class="q-readout" role="status" aria-live="polite" aria-atomic="true">
+      <p id="q-result"></p>
+      <p id="q-why"></p>
+    </div>
+    <div class="actions q-buttons">
+      <button type="button" id="q-step">推进一轮</button>
+      <button type="button" class="primary" id="q-finish">跑到截单</button>
+      <button type="button" class="quiet" id="q-reset">重置</button>
+    </div>
+    <p class="sub" id="q-held"></p>
+    <p class="sub">只计窗口内提交并获模拟受理的申请。受理不等于签收；过窗或拒单须人工跟进，均未结案。</p>
+    <details>
+      <summary>核对 9 票的承诺、申请时限与回执</summary>
+      <p>余量 = 最晚申请时间 − 本轮开始时间。最晚取「原承诺减预计耗时」和 15:59 中较早者；预计耗时从申请算到送达，含 10 分钟等回执。余量为 0 仍可申请，负数转人工改约，不改写旧承诺。</p>
+      <p>先核验同区、授权、在站及客户确认，再筛可赶上的票。余量相同时先到先办，再按编号。每轮开始提交申请，回执在轮末返回。拒单占用本轮名额，不重试，排序不预知回执。</p>
+      <div class="scroller" tabindex="0" role="region" aria-label="模拟调度逐票明细，窄屏可左右滑动">
+        <table class="audit">
+          <thead><tr><th scope="col">编号 / 入队</th><th scope="col">原承诺</th><th scope="col">预计耗时</th><th scope="col">最晚申请</th><th scope="col">先到先办</th><th scope="col">余量优先</th></tr></thead>
+          <tbody id="q-audit"></tbody>
+        </table>
+      </div>
+      <p>已受理或拒单显示回执时间；预计耗时和承诺都是虚构的。未接入实时运力，不能推断真实签收率或节省的成本。</p>
+    </details>
   </section>
   <section class="card compare" id="compare" aria-labelledby="compare-title">
     <div class="row">
