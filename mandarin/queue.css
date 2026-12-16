@@ -1,0 +1,37 @@
+/* Keep the station board usable alongside the single-parcel workflow. */
+header nav { display:flex; margin-left:auto; gap:18px }
+#queue { scroll-margin-top:12px }
+.q-inputs,.q-inputs label { display:flex; align-items:center; gap:5px; font-size:.9rem }
+.q-inputs { gap:10px 20px; flex-wrap:wrap; margin:15px 0 }
+.q-panels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.q-lane { border-radius:14px; padding:14px; background:#f1f5f3; min-width:0 }
+.q-risk { background:var(--mint) }
+.q-lane h3 { margin:0; font-size:1rem }
+.q-lane strong { color:var(--teal); font-size:1.14rem }
+.q-slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 8px; padding:0; list-style:none }
+.q-slots li { text-align:center; border-radius:8px; padding:7px 2px; background:white; border:1px solid var(--line); font-size:.87rem; font-weight:650 }
+.q-slots li.q-current { background:#fff7e8; border:1px dashed #ae690e; color:var(--amber) }
+.q-slots li.q-future { background:transparent; color:var(--sub) }
+.q-slots span,.q-slots time { display:block }
+.q-slots time { font-size:.8rem; font-weight:500; color:var(--sub) }
+.q-slots .q-refused { color:#962e16 }
+.q-readout { margin:15px 0 12px; border-left:3px solid #d69135; padding-left:12px }
+#q-result { font-size:1rem; font-weight:700 }
+#q-why { font-size:.94rem; margin-top:3px }
+.q-buttons { margin-bottom:13px }
+.q-buttons button { flex:0 1 auto }
+#q-held { margin-bottom:4px; color:var(--amber) }
+@media(max-width:750px) {
+  .q-panels { grid-template-columns:1fr; gap:8px }
+  .q-inputs { gap:8px 12px }
+  .q-lane { padding:11px }
+}
+@media(max-width:540px) {
+  header nav a[href="#compare"] { display:none }
+  .q-inputs label { flex:1 1 100%; justify-content:space-between }
+  .q-inputs select { min-width:60% }
+  .q-buttons { gap:6px }
+  .q-buttons button { padding-inline:9px; font-size:.91rem }
+  .q-slots { gap:4px }
+  .q-lane .sub { font-size:.8rem }
+}

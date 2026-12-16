@@ -10,7 +10,7 @@ real call test. No redelivery, human transfer or carrier update takes place.
 
 ## 普通话手机演示
 
-[末端履约异常工作台](MANDARIN.md)围绕一票缺门牌的包裹，演练当日重派、次日改约和人工核验。支持普通话或文字输入，区分客户确认、承运商接单和模拟签收。附 30 票合成案例对照，无需 Twilio，不执行真实派送。
+[末端履约异常工作台](MANDARIN.md)围绕一票缺门牌的包裹，演练当日重派、次日改约和人工核验。支持普通话或文字输入，区分客户确认、承运商接单和模拟签收。另有[截单前的多票调度实验](MANDARIN.md#多票调度实验)：对同一批 9 票异常，逐轮比较先到先办和余量优先，查看拒单时排序优势为何会逆转。保留 30 票分流对照。仅用合成数据，无需 Twilio，不执行真实派送。
 
 ## Try it in 30 seconds (no Twilio account, no installs)
 
