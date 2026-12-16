@@ -25,16 +25,16 @@
 <body>
 <main>
   <h1>📦 ParcelLine</h1>
-  <p class="sub">A real-time voice hotline for cross-border parcel exceptions,
-  built on Twilio Conversation Relay. This page runs the <em>same dialogue
-  engine</em> as the phone call, in text, so anyone can try it without dialling.</p>
+  <p class="sub">Try a missed delivery in text. The phone integration uses the same
+  dialogue engine. Only simulated tickets are saved. No real delivery changes
+  or live transfers. Please use the example data below.</p>
 
   <div class="chips" id="chips"></div>
 
   <div class="card">
     <div id="log"></div>
     <div class="row">
-      <input id="box" placeholder="Say a tracking ID, e.g. PL2002" autocomplete="off">
+      <input id="box" placeholder="Type a demo ID, e.g. PL3003" autocomplete="off">
       <button id="send">Send</button>
       <button id="reset" title="Start a new call">↺ New call</button>
     </div>
@@ -43,15 +43,15 @@
   <p class="note">Synthetic demo data only — no real parcels:
   <code>PL1001</code> on track · <code>PL2002</code> customs hold ·
   <code>PL3003</code> address issue · <code>PL4004</code> weather delay ·
-  <code>PL5005</code> out for delivery. Try: look one up, then say
-  “escalate”, “reschedule”, or “add an address note”, and confirm with “yes”.
-  On the phone you can also type the 4 digits on the keypad, and interrupt
-  the agent mid-sentence (barge-in).</p>
+  <code>PL5005</code> out for delivery.</p>
+  <p class="note">Try the buttons from left to right: cancel unit 4B, then
+  confirm 5C. The first note should never be saved. Say “support ticket”
+  to try a simulated escalation.</p>
   <p class="note" id="err"></p>
 </main>
 <script>
 const log = document.getElementById('log'), box = document.getElementById('box');
-const sid = 'web-' + Math.random().toString(36).slice(2, 10);
+const sid = 'web-' + crypto.randomUUID();
 function add(text, who){ const d=document.createElement('div');
   d.className='msg '+who; d.textContent=text; log.appendChild(d);
   d.scrollIntoView({behavior:'smooth', block:'end'}); }
@@ -65,19 +65,20 @@ async function api(payload){
 async function send(text){
   text = (text ?? box.value).trim(); if(!text) return;
   add(text, 'you'); box.value='';
-  try{ const d = await api({text}); add(d.reply, 'agent'); }
+  try{ const d = await api({text}); add(d.reply, 'agent');
+    if(d.receipt) add('Saved demo ticket: ' + d.receipt, 'agent'); }
   catch(e){ document.getElementById('err').textContent =
     'Could not reach the ParcelLine server. Start it with: python3 server.py — then open http://localhost:8000'; }
 }
 async function reset(){
-  log.innerHTML='';
+  log.innerHTML=''; document.getElementById('err').textContent='';
   try{ const d = await api({reset:true}); add(d.reply, 'agent'); }
-  catch(e){ add('Hi, this is ParcelLine. Please say your tracking ID, for example PL2002.', 'agent');
+  catch(e){ add('Hi, this is ParcelLine. Please say your tracking ID, for example PL3003.', 'agent');
     document.getElementById('err').textContent =
     'Server not reachable yet — run: python3 server.py'; }
 }
-['PL1001','PL2002','PL3003','PL4004','PL5005','escalate','reschedule',
- 'add an address note','yes','goodbye'].forEach(t=>{
+['PL3003','The driver missed my apartment number','unit four B',
+ "No, don't confirm",'unit 5C','yes','goodbye'].forEach(t=>{
   const b=document.createElement('button'); b.className='chip'; b.textContent=t;
   b.onclick=()=>send(t); document.getElementById('chips').appendChild(b); });
 document.getElementById('send').onclick=()=>send();

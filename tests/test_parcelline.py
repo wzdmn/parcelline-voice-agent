@@ -14,7 +14,7 @@ import server  # noqa: E402
 
 
 def fresh():
-    return DialogueEngine(llm_endpoint=""), Session(session_id="test")
+    return DialogueEngine(), Session(session_id="test")
 
 
 class TrackingIdTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class DialogueFlowTests(unittest.TestCase):
         r = eng.handle(s, "sorry, PL5005")
         self.assertIn("out for delivery", r.text)
 
-    def test_three_bad_ids_escalate(self):
+    def test_three_bad_ids_end_without_a_transfer(self):
         eng, s = fresh()
         eng.handle(s, "PL9999")
         eng.handle(s, "PL8888")
@@ -103,13 +103,15 @@ class DialogueFlowTests(unittest.TestCase):
         self.assertIn("cancelled", r.text)
         self.assertEqual(s.actions_taken, [])
 
-    def test_fallbacks_then_escalate(self):
+    def test_fallbacks_offer_ticket_without_saving(self):
         eng, s = fresh()
         eng.handle(s, "PL1001")
         eng.handle(s, "blorp")
         eng.handle(s, "zibble")
         r = eng.handle(s, "quux")
-        self.assertTrue(r.end)
+        self.assertFalse(r.end)
+        self.assertEqual(s.state, "await_confirm")
+        self.assertFalse(s.actions_taken)
 
     def test_goodbye_ends(self):
         eng, s = fresh()
@@ -157,7 +159,7 @@ class DialogueFlowTests(unittest.TestCase):
 class TwimlTests(unittest.TestCase):
     def test_twiml_shape(self):
         xml = server.build_twiml("example.ngrok.app")
-        self.assertIn("<Connect>", xml)
+        self.assertIn('<Connect action="/handoff" method="POST">', xml)
         self.assertIn("<ConversationRelay", xml)
         self.assertIn('url="wss://example.ngrok.app/ws"', xml)
         self.assertIn("welcomeGreeting=", xml)
@@ -172,7 +174,7 @@ class TwimlTests(unittest.TestCase):
     def test_handoff_twiml(self):
         xml = server.build_handoff_twiml(
             json.dumps({"reference": "REF-PL2002-ESC1"}))
-        self.assertIn("REF-PL2002-ESC1", xml)
+        self.assertIn(DialogueEngine._spell("REF-PL2002-ESC1"), xml)
         self.assertIn("<Hangup/>", xml)
 
 
@@ -180,7 +182,7 @@ class RelayProtocolTests(unittest.TestCase):
     def make(self):
         sent = []
         relay = server.RelaySession(
-            engine=DialogueEngine(llm_endpoint=""), send=sent.append)
+            engine=DialogueEngine(), send=sent.append)
         return relay, sent
 
     def test_setup_then_prompt_streams_text(self):
@@ -193,7 +195,9 @@ class RelayProtocolTests(unittest.TestCase):
             "type": "prompt", "voicePrompt": "PL2002",
             "lang": "en-US", "last": True})
         self.assertTrue(all(m["type"] == "text" for m in out))
-        self.assertEqual(out[-1], {"type": "text", "token": "", "last": True})
+        self.assertTrue(out[-1]["last"])
+        self.assertTrue(all(m["token"] for m in out))
+        self.assertEqual(sum(m["last"] for m in out), 1)
         spoken = "".join(m["token"] for m in out)
         self.assertIn("customs hold", spoken)
         self.assertEqual(sent, out)  # fake socket received the same frames
@@ -218,7 +222,7 @@ class RelayProtocolTests(unittest.TestCase):
                               "last": True})
         out = relay.handle_message({"type": "prompt", "voicePrompt": "yes",
                                     "last": True})
-        self.assertEqual(out[-1]["type"], "end-session")
+        self.assertEqual(out[-1]["type"], "end")
         handoff = json.loads(out[-1]["handoffData"])
         self.assertEqual(handoff["tracking_id"], "PL2002")
 

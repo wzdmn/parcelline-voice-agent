@@ -1,113 +1,131 @@
-# ParcelLine 📦 — a voice hotline for cross-border parcel exceptions
+# ParcelLine | The missing apartment number
 
-**Twilio Voice AI Hackathon entry (Track 1: Voice AI Agent).**
+A courier couldn't find the apartment. The caller says **4B**, catches the
+mistake and changes it to **5C**. Only the confirmed unit should survive
+the call. ParcelLine turns that moment into a verifiable demo ticket.
 
-"Where is my parcel?" is the most expensive question in cross-border
-e-commerce — and the answer is rarely just a status. It is a *customs hold*,
-a *missing unit number*, a *storm-closed hub*: an exception that needs an
-action, not a tracking page. ParcelLine is a real-time phone agent a
-recipient can simply call: say (or key in) a tracking ID, hear the status,
-ETA and exception in plain language, then reschedule delivery, add an
-address note for the courier, or escalate to a human specialist — with a
-spoken confirmation and a reference code every time.
-
-Built by an air-traffic-control undergraduate pivoting into supply chain:
-exception handling, clear read-backs, and confirm-before-you-act are ATC
-habits, applied to parcels.
+**Prototype, not a live carrier.** The text demo runs locally. The phone
+path targets Twilio Conversation Relay and needs separate deployment and a
+real call test. No redelivery, human transfer or carrier update takes place.
 
 ## Try it in 30 seconds (no Twilio account, no installs)
 
-Python 3.10+ standard library only — zero pip dependencies.
+From the repository root, use Python 3.10+ with SQLite. On Windows, replace
+`python3` with `py -3`.
 
-```bash
-python3 server.py --simulate "PL2002" "escalate" "yes"   # scripted call
-python3 server.py --simulate                              # interactive call
-python3 server.py                                         # http://localhost:8000
-python3 -m unittest discover -s tests -v                  # 30 tests
+```sh
+python3 server.py
 ```
 
-Open <http://localhost:8000> for the web demo: same dialogue engine as the
-phone call, in text, with one-click sample turns.
+Open [localhost:8000](http://localhost:8000) and try the buttons in order:
+`PL3003` → “The driver missed my apartment number” → “unit four B” →
+“No, don't confirm” → “unit 5C” → “yes” → “goodbye”. Only **5C** should
+produce a receipt. Copy the displayed reference into the lookup command
+below, replacing the example. It works even after restarting the process
+in the same directory with the same database.
 
-Demo parcels (synthetic, labelled as such everywhere):
+```sh
+python3 server.py --ticket REF-PL3003-ADR123ABC
+python3 server.py --simulate PL3003 "The driver missed my apartment number" "unit four B" "No, don't confirm" "unit 5C" yes goodbye
+python3 -m unittest discover -s tests -v
+```
 
-| ID | Situation |
-|---|---|
-| `PL1001` | on track, ETA tomorrow |
-| `PL2002` | **customs hold** — contents description needed |
-| `PL3003` | **address issue** — courier couldn't find the unit |
-| `PL4004` | **weather delay** — transit hub closed a day |
-| `PL5005` | out for delivery today |
+The simulator prints the sample conversation and a structured event list;
+use **fictional data only**. The test suite includes signed loopback HTTP and
+WebSocket fixtures, not calls to Twilio. No pip package or LLM key is required.
 
 ## How a call works
 
-```
-Caller ──dials──▶ Twilio number ──POST /twiml──▶ this server
-                     │  returns <Connect><ConversationRelay url="wss://HOST/ws"
-                     │    welcomeGreeting=… interruptible="any" dtmfDetection="true"/>
-                     ▼
-              Conversation Relay (Twilio STT/TTS, barge-in, DTMF)
-                     │  WebSocket JSON: setup / prompt / interrupt / dtmf / error
-                     ▼
-              RelaySession ──▶ DialogueEngine ──▶ parcel data + actions
-                     │  {"type":"text","token":…,"last":false} … {"last":true}
-                     │  {"type":"end-session","handoffData":"{…summary…}"} on escalation
-                     ▼
-              POST /handoff ──▶ TwiML for the human specialist queue
+```mermaid
+flowchart LR
+    A[Caller] <--> B[Twilio Conversation Relay]
+    B -->|signed POST /twiml| C[Python server]
+    B <-->|signed WSS /ws| C
+    C <--> D[Dialogue state + local intent model]
+    D -->|explicit yes only| E[(SQLite demo tickets)]
+    C -->|end| B
+    B -->|signed POST /handoff| C
+    F[Local text demo] <--> D
 ```
 
-- **Transport-agnostic core.** `dialogue.py` knows nothing about Twilio;
-  the relay handler, CLI simulator, and web demo all drive the same
-  `DialogueEngine`, so local tests exercise exactly what a caller hears.
-- **Deterministic where it matters.** Status, ETA, exception, actions and
-  reference codes come from a data table — never from a model — so the
-  agent cannot hallucinate a parcel. An *optional* LLM hook
-  (`PARCELLINE_LLM_ENDPOINT`, see `.env.example`) only phrases replies to
-  unrecognised turns, with a hard fallback to scripted prompts.
-- **Real phone behaviour.** Barge-in (`interrupt` cancels the truncated
-  turn, state is kept, next reply acknowledges), DTMF keypad entry
-  (4 digits = tracking number, `*` clears, `#` submits), spoken tracking
-  IDs ("P L two zero zero two"), confirm-before-act for every action,
-  graceful fallbacks, escalation after repeated misunderstanding, and a
-  structured JSON call log (phone numbers masked).
-- **Zero-dependency server.** `server.py` implements the HTTP endpoints
-  and a small RFC 6455 WebSocket layer with the standard library alone,
-  so it runs on any free host/tunnel machine with nothing to install.
+1. **Identify.** Say “P L three zero zero three” or key in 3003. Only five
+   synthetic parcels exist: PL1001 on track, PL2002 customs hold, PL3003
+   missing unit, PL4004 weather delay and PL5005 out for delivery.
+2. **Understand.** Twilio handles speech recognition and synthesis on the
+   phone. Explicit rules handle IDs and common commands. For other phrasing
+   a small multinomial naive Bayes classifier in [support.py](support.py)
+   proposes a status request, a possible missing-unit request for PL3003, or
+   no match. It learns from fixed sample phrases, not callers. It's neither
+   a generative model nor a tested general-purpose intent recognizer.
+3. **Read back.** Only demo units 4B and 5C are recognized. A negative
+   clears the proposal. A mixed or unclear reply cannot commit a ticket.
+   Interrupting keeps the current task; try “repeat” to hear the last reply.
+4. **Confirm.** An explicit affirmative saves a local receipt. “Reschedule”
+   saves a request, not a booking. “Support ticket” asks for confirmation
+   before returning a simulated escalation reference. The relay sends
+   `type: end`; the signed Connect action returns a closing message and
+   hangup, not a transfer.
+
+The app persists only demo reference, sample parcel ID, action, allowed
+unit and UTC timestamp. The local operator can inspect a ticket; there is
+no public lookup API. Server event logs omit transcripts, phone numbers,
+request URLs, call IDs and DTMF values. Web state is in process, capped at
+100 sessions and pruned on the next chat after 15 minutes of inactivity.
+The browser displays text locally. Twilio, reverse proxies and hosting
+providers have **separate** logging and retention settings.
 
 ## Put it on a real phone number
 
-1. Create a Twilio account and upgrade it (Conversation Relay is not
-   available on trial accounts; the hackathon offers a $25 promo code —
-   see the Devpost page). Buy/assign a voice-capable number.
-2. Host this server somewhere reachable over HTTPS/WSS, e.g. a free
-   tunnel during development (`ngrok http 8000`) or any small host:
-   `PORT=8000 python3 server.py`. If the public hostname differs from the
-   request `Host`, set `PARCELLINE_PUBLIC_HOST` (or full
-   `PARCELLINE_WS_URL=wss://your-host/ws`).
-3. In the Twilio Console, set the number's **Voice → A call comes in**
-   webhook to `https://your-host/twiml` (HTTP POST).
-4. Call the number. Say "P L two zero zero two", interrupt the agent
-   mid-sentence, ask to escalate, confirm — you should hear a reference
-   code and the specialist-queue handoff.
+This is a single-instance hackathon demo, not a production call center.
+Use an isolated number and a host that supports long-lived WebSockets.
+Provisioning and calls may incur charges. See
+[Twilio onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding).
+
+1. Have the account owner confirm billing, eligibility to use Conversation
+   Relay and the AI/ML Features Addendum in Twilio Voice settings. Make
+   sure outside judges can dial the number without trial restrictions.
+2. Run `python3 -B -u server.py` or build the included Dockerfile. Set
+   `PARCELLINE_PUBLIC_HOST` to the **external DNS name only** (e.g.
+   `voice.example.org`), inject `TWILIO_AUTH_TOKEN` for the corresponding
+   Twilio account as a secret and use the host's `PORT` (default 8000).
+   [Example settings](.env.example) are not loaded automatically.
+   Mount persistent storage at `/data` writable by UID 10001 in the
+   container or set `PARCELLINE_DB` to another persistent writable path.
+   Back up only synthetic receipts, and clear them after judging.
+3. Terminate TLS at a managed proxy with a valid certificate on 443. Keep
+   the backend private. Forward `POST /twiml`, `POST /handoff`, `GET /ws`
+   (HTTP/1.1 Upgrade) and `GET /health` without rewriting paths, adding
+   query parameters or dropping `X-Twilio-Signature`. Restrict other
+   paths to local use, especially the unsigned text demo. Apply request
+   limits, connection timeouts and spending alerts. Don't log request bodies.
+4. Configure the number's incoming Voice webhook as **HTTP POST** to
+   `https://voice.example.org/twiml` using your actual host. The app returns
+   a `<Connect action="/handoff" method="POST">` with
+   `wss://voice.example.org/ws`. No second URL override is needed.
+5. Check `GET /health` first. A healthy process is **not** evidence of a
+   working phone connection. Run the [live checklist](SUBMIT.md) from
+   an outside phone, including keypad, interruption and final audio.
+
+No host and token means loopback-only text mode; a partial or malformed
+configuration stops startup. Every phone route requires a signature.
+The stdlib verifier covers only these fixed paths, URL-encoded POSTs and
+the query-free WS upgrade. It uses the configured origin, not forwarded
+headers, and accepts HTTPS/WSS representations of the signed upgrade with
+or without the documented trailing slash. For changed request formats,
+adopt the official SDK and revalidate before publishing. See
+[request verification](https://www.twilio.com/docs/usage/security),
+[relay messages](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages)
+and [Connect](https://www.twilio.com/docs/voice/twiml/connect).
 
 ## Files
 
-| File | What |
-|---|---|
-| `dialogue.py` | dialogue engine, synthetic parcel data, optional LLM hook |
-| `server.py` | TwiML webhook, Conversation Relay WebSocket, demo API, CLI simulator |
-| `demo.html` | web demo page (same engine, text mode) |
-| `tests/test_parcelline.py` | 30 unit tests: flows, TwiML, relay protocol, WS framing |
-| `SUBMIT.md` | Devpost submission pack + video script |
-| `.env.example` | configuration (no secrets in this repo) |
-
-## Roadmap beyond the hackathon
-
-Real carrier/customs APIs behind the same dialogue states; proactive
-outbound exception calls ("your parcel is held — press 1 to fix the
-address"); multilingual prompts for the China→US lane; CRM ticket creation
-from the `handoffData` summary instead of a spoken queue stub.
+- [dialogue.py](dialogue.py): scripted parcels, interruption and confirmation policy.
+- [server.py](server.py): HTTP, relay, CLI and signed callbacks.
+- [support.py](support.py): local intent model and SQLite receipts.
+- [demo.html](demo.html): same engine in a text interface.
+- [tests](tests): protocol, dialogue, data minimization and loopback checks.
+- [SUBMIT.md](SUBMIT.md): judge instructions, demo script and release gates.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[MIT](LICENSE).
