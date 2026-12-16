@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策、有限容量排队和履约跟踪。">
+  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策、有限容量排队、回执超时和交接。">
   <title>ParcelLine · 末端履约工作台</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="queue.css">
+  <link rel="stylesheet" href="receipts.css">
   <script defer src="flow.js"></script>
   <script defer src="ops.js"></script>
   <script defer src="cases.js"></script>
+  <script defer src="receipts.js"></script>
+  <script defer src="receipts-ui.js"></script>
   <script defer src="app.js"></script>
   <script defer src="queue.js"></script>
   <script defer src="queue-ui.js"></script>
@@ -19,6 +22,7 @@
   <header>
     <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#19665b" d="M2 9 18 0l16 9v18L18 36 2 27z"/><path fill="none" stroke="#fff" stroke-width="2" d="m2 9 16 9 16-9M18 18v18"/><path fill="#f5ab51" d="M10 4.5 26 13.5v7l4-2.25v-7L14 2.25z"/></svg>ParcelLine</div>
     <nav aria-label="模拟实验">
+      <a href="#receipts">回执跟进 <span aria-hidden="true">↘</span></a>
       <a href="#queue">多票调度 <span aria-hidden="true">↘</span></a>
       <a href="#compare">30 票对照 <span aria-hidden="true">↘</span></a>
     </nav>
@@ -62,7 +66,7 @@
         <h2 id="route"></h2>
         <p id="reason"></p>
       </div>
-      <div class="eta"><span>预计送达窗口 · 模拟</span><strong id="eta"></strong></div>
+      <div class="eta"><span id="eta-label">拟申请窗口 · 模拟</span><strong id="eta"></strong></div>
     </div>
   </section>
   <div class="layout">
@@ -119,6 +123,44 @@
       <p class="sub">每个回执都由你模拟触发。客户确认不等于承运商接单，只有模拟签收才算结案。</p>
     </section>
   </div>
+  <section class="card" id="receipts" aria-labelledby="r-title" tabindex="-1">
+    <div class="row">
+      <h2 id="r-title">回执跟进 · 承运商没回音，能再派一次吗？</h2>
+      <span class="chip" id="r-clock"></span>
+    </div>
+    <p class="sub" id="r-mode"></p>
+    <div id="r-live" role="status" aria-live="polite" aria-atomic="true">
+      <div class="r-brief" id="r-brief">
+        <div>
+          <p class="eyeline" id="r-owner"></p>
+          <h3 id="r-status" tabindex="-1"></h3>
+          <p id="r-task"></p>
+        </div>
+        <div class="r-counts" aria-label="本票模拟记录">
+          <span>已申请<strong id="r-sent"></strong></span>
+          <span>核实受理<strong id="r-accepted"></strong></span>
+          <span>已签收<strong id="r-signed"></strong></span>
+        </div>
+      </div>
+      <p id="r-last"></p>
+      <p id="r-customer"></p>
+    </div>
+    <div class="actions" id="r-actions" role="group" aria-label="模拟下一步"></div>
+    <p role="alert" id="r-error" class="warn"></p>
+    <p class="sub" id="r-hint"></p>
+    <details id="r-details">
+      <summary>交接单与回执记录</summary>
+      <p class="sub">交接单不含门牌或通话内容，可选中文字复制。以下均为演练数据。</p>
+      <p id="r-note"></p>
+      <ol id="r-log" aria-label="按站点收到的时间排序"></ol>
+    </details>
+    <details>
+      <summary>对照三种处理结果</summary>
+      <p>同一票、同一份 15:20 申请。回执时限 10 分钟，超时后每 15 分钟复核一次。均为模拟假设，并非承运商承诺。</p>
+      <ul id="r-cases"></ul>
+      <p>本页只按收到时点判断当时能做什么。即使接单发生得早，也不能让当时还没看到回执的人提前作决定。所有路径均不发消息、不联系承运商。</p>
+    </details>
+  </section>
   <section class="card records" aria-labelledby="tickets-title">
     <div class="row">
       <h2 id="tickets-title">本机工单 <span id="count">0</span></h2>

@@ -1,0 +1,42 @@
+/* A station operator needs to see the next owner and the receipt clock together. */
+#receipts { scroll-margin-top:12px }
+#r-mode,#r-note { overflow-wrap:anywhere }
+.r-brief { display:flex; align-items:center; gap:18px; justify-content:space-between; margin:13px 0; padding:16px 18px; border-radius:13px; background:#fff4e4 }
+.r-brief .eyeline { color:var(--amber) }
+.r-brief.r-ok { background:var(--mint) }
+.r-ok .eyeline { color:var(--teal) }
+#r-status { margin:3px 0; font-size:1.22rem }
+#r-task,#r-last,#r-customer { font-size:.94rem }
+.r-counts { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; flex:0 0 auto }
+.r-counts span { color:var(--sub); background:#fff; border-radius:10px; padding:8px; text-align:center; font-size:.84rem }
+.r-counts strong { display:block; color:var(--ink); font-size:1.35rem; line-height:1.35 }
+#r-last { font-weight:650; margin-bottom:4px }
+#r-customer { color:var(--sub) }
+#r-actions { margin:14px 0 10px }
+#r-actions:empty { margin:10px 0 }
+#r-actions button { flex:0 1 auto }
+#r-note { background:#f2f6f4; color:var(--ink); border-radius:10px; padding:12px; white-space:pre-line; user-select:all }
+#r-log { padding:0; list-style:none; margin:10px 0 }
+#r-log li { padding:6px 0; border-bottom:1px solid var(--line); display:grid; grid-template-columns:minmax(245px,35%) 1fr; gap:8px; align-items:baseline }
+#r-log small { font-size:.82rem; color:var(--sub) }
+#r-log span { color:var(--ink) }
+#r-cases { padding-left:20px; margin:8px 0 }
+#r-cases li { padding:2px 0 }
+@media(max-width:750px) {
+  .r-brief { display:block; padding:13px }
+  .r-counts { margin-top:11px }
+  .r-counts span { padding:6px }
+  #r-log li { display:block }
+  #r-log small,#r-log span { display:block }
+  #r-actions { gap:7px }
+  #r-actions button { flex:1 1 auto; padding-inline:10px; font-size:.91rem }
+  #actions button { flex:1 1 auto }
+}
+@media(max-width:570px) {
+  header { justify-content:space-between; gap:3px; padding:10px 0 4px }
+  header nav { flex-basis:100%; order:3; gap:6px; justify-content:space-between }
+  header nav a,header nav a[href="#compare"] { display:block; margin:0; padding:8px 1px; font-size:.82rem }
+  #r-title { font-size:1.04rem }
+  #r-status { font-size:1.08rem }
+  #r-actions .primary { flex-basis:100% }
+}

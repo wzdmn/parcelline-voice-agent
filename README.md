@@ -12,6 +12,8 @@ real call test. No redelivery, human transfer or carrier update takes place.
 
 [末端履约异常工作台](MANDARIN.md)围绕一票缺门牌的包裹，演练当日重派、次日改约和人工核验。支持普通话或文字输入，区分客户确认、承运商接单和模拟签收。另有[截单前的多票调度实验](MANDARIN.md#多票调度实验)：对同一批 9 票异常，逐轮比较先到先办和余量优先，查看拒单时排序优势为何会逆转。保留 30 票分流对照。仅用合成数据，无需 Twilio，不执行真实派送。
 
+**[回执跟进与交班](MANDARIN.md#回执跟进与交班)**：承运商 15:26 已经接单，站点却到 15:34 才收到消息。15:30 该不该再派一票？试试超时核单、重复回执、跨班交接和撤销后改约，看看哪一步才允许向客户确认窗口。
+
 ## Try it in 30 seconds (no Twilio account, no installs)
 
 From the repository root, use Python 3.10+ with SQLite. On Windows, replace
