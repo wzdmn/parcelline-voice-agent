@@ -10,7 +10,7 @@ real call test. No redelivery, human transfer or carrier update takes place.
 
 ## 普通话手机演示
 
-试用「缺门牌号」的改约前确认流程。支持浏览器语音识别或文本输入，确认后保存本机模拟工单。无需 Twilio。见[中文版说明](MANDARIN.md)。
+[末端履约异常工作台](MANDARIN.md)围绕一票缺门牌的包裹，演练当日重派、次日改约和人工核验。支持普通话或文字输入，区分客户确认、承运商接单和模拟签收。附 30 票合成案例对照，无需 Twilio，不执行真实派送。
 
 ## Try it in 30 seconds (no Twilio account, no installs)
 
