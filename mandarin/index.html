@@ -1,21 +1,153 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="ParcelLine 普通话语音原型：复诵确认后才生成模拟工单。"><title>ParcelLine · 普通话语音实验台</title><link rel="stylesheet" href="theme.css"><script defer src="flow.js"></script><script defer src="app.js"></script></head>
-<body><main>
-<header><div class="mark" aria-hidden="true">PL</div><div><b>PARCELLINE</b><span>普通话语音实验台</span></div><div class="badge">模拟环境</div></header>
-<section class="hero" aria-labelledby="headline"><p class="eyebrow">配送异常 / 缺少门牌</p><h1 id="headline">先听清，<br>再改门牌。</h1><p>试试用普通话修正门牌号。系统会先复述，你明确确认后，才会生成工单。</p><div class="parcel"><span>演示包裹 <strong>PL3003</strong></span><span class="flag">派送未完成</span></div></section>
-<div class="layout">
-<section aria-labelledby="dialog-title" class="card">
-<div class="cardhead"><div><p class="eyebrow">会话</p><h2 id="dialog-title">配送助手</h2></div><button class="minor" type="button" id="reset">重新演练</button></div>
-<div id="chat" class="chat" role="log" aria-live="polite"></div>
-<div id="pending" class="pending" hidden><span>待确认</span><strong id="proposed"></strong><div class="buttons"><button type="button" class="primary" id="approve">确认修改</button><button type="button" class="minor" id="reject">取消</button></div></div>
-<div class="examples" aria-label="试用台词"><button type="button" data-utterance="四零二">试说「四零二」</button><button type="button" data-utterance="不是四零二，是五零二">试说「不是四零二，是五零二」</button></div>
-<form id="form"><label for="utterance">输入普通话文本</label><div class="inputline"><input id="utterance" maxlength="160" placeholder="例如：五零二" autocomplete="off"><button type="submit" class="primary">发送</button></div></form>
-<div class="voice"><button type="button" id="mic">开始说话</button><label><input id="speak" type="checkbox"> 播报回复</label></div>
-<p class="hint" id="mic-status" role="status">点「开始说话」后允许麦克风。识别结果会先填进输入框，不会自动发送。</p>
-<details id="privacy"><summary>麦克风与隐私说明</summary><p>语音由设备或浏览器的语音服务识别，浏览器可能把音频发给其语音服务商。本网页不录音、不上传或保存录音。请只用演示号码，不要输入真实地址、姓名或电话号码。</p></details>
-</section>
-<aside class="card" aria-labelledby="tickets-title"><div class="cardhead"><div><p class="eyebrow">本机记录</p><h2 id="tickets-title">模拟工单</h2></div><span class="count" id="count">0</span></div>
-<p class="hint">每次明确确认才新增一张。保存在当前浏览器，刷新后可查，不会同步到其他设备。</p>
-<div id="tickets" aria-live="polite"></div><button class="minor" id="clear" type="button" hidden>清除本机演示记录</button></aside>
-</div><footer>独立演示 · 不拨打电话 · 不连接真实物流系统</footer>
-</main></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策和履约跟踪。">
+  <title>ParcelLine · 末端履约工作台</title>
+  <link rel="stylesheet" href="theme.css">
+  <script defer src="flow.js"></script>
+  <script defer src="ops.js"></script>
+  <script defer src="cases.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#19665b" d="M2 9 18 0l16 9v18L18 36 2 27z"/><path fill="none" stroke="#fff" stroke-width="2" d="m2 9 16 9 16-9M18 18v18"/><path fill="#f5ab51" d="M10 4.5 26 13.5v7l4-2.25v-7L14 2.25z"/></svg>ParcelLine</div>
+    <a href="#compare">30 票对照 <span aria-hidden="true">↘</span></a>
+    <span class="badge">模拟环境</span>
+  </header>
+  <section class="hero" aria-labelledby="headline">
+    <svg class="map" viewBox="0 0 450 180" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
+      <g fill="none" stroke="#649e92" stroke-width="1" opacity=".34">
+        <path d="M210-4 48 184M278-4 118 184M345-4 184 184M419-4 257 184M482-4 318 184M98-8 456 110M48 35 454 169M20 82 356 195M246-10 454 59"/>
+        <path d="M168-35 470 64M183 189 358-10M354 190 460 72" stroke-width="9"/>
+      </g>
+      <path fill="none" d="m130 130 54-64 77 25 44-49 67 22" stroke="#91ded1" stroke-linecap="round" stroke-width="4" stroke-dasharray="2 10"/>
+      <circle cx="130" cy="130" r="8" fill="#97dfc7" stroke="#143d39" stroke-width="4"/>
+      <path fill="#f8b361" d="M372 23a17 17 0 0 0-17 17c0 11 17 28 17 28s17-17 17-28a17 17 0 0 0-17-17Z"/><circle fill="#163934" cx="372" cy="40" r="6"/>
+      <g transform="translate(223,61)">
+        <path d="M6 66 48 44l52 19-44 25Z" fill="#092e2b" opacity=".7"/>
+        <path d="M0 24 39 2l45 19-39 23Z" fill="#ffdc9c"/><path d="M0 24v41l45 18V44Z" fill="#f7b35e"/><path d="M45 44v39l39-22V21Z" fill="#d08039"/>
+        <path d="m15 15 9-5 46 19v15l-9 5V34Z" fill="#f8efda"/><path d="m7 45 18 8v12L7 57Z" fill="#fff5de"/>
+      </g>
+    </svg>
+    <div class="hero-copy">
+      <p>末端履约工作台 <span>/</span> PL3003</p>
+      <h1 id="headline">缺少门牌号，<br>还能按时送达吗？</h1>
+      <p>原承诺 <strong>今日 20:00 前</strong> · 站点截单 <strong>16:00</strong></p>
+    </div>
+  </section>
+  <section class="card policy" aria-labelledby="scenes-title">
+    <div class="row">
+      <h2 id="scenes-title">选择异常情境</h2>
+      <span class="sub">切换将清空未确认的输入</span>
+    </div>
+    <div class="choices" role="group" aria-label="演示情境">
+      <button type="button" data-scene="today" aria-pressed="true">截单前</button>
+      <button type="button" data-scene="late" aria-pressed="false">已截单</button>
+      <button type="button" data-scene="cross" aria-pressed="false">跨区改址</button>
+      <button type="button" data-scene="authority" aria-pressed="false">授权不明</button>
+    </div>
+    <div class="decision" id="plan" aria-live="polite">
+      <div>
+        <p id="facts" class="eyeline"></p>
+        <h2 id="route"></h2>
+        <p id="reason"></p>
+      </div>
+      <div class="eta"><span>预计送达窗口 · 模拟</span><strong id="eta"></strong></div>
+    </div>
+  </section>
+  <div class="layout">
+    <section class="card" aria-labelledby="dialog-title">
+      <div class="row">
+        <h2 id="dialog-title"><span class="num">01</span> 客户沟通</h2>
+        <button class="quiet" type="button" id="reset">重新演练</button>
+      </div>
+      <div id="chat" role="log" aria-live="polite"></div>
+      <div id="manual" hidden>
+        <button class="primary wide" id="refer" type="button">转人工核验</button>
+        <p class="sub">只建立模拟核验单，不采集新地址，不申请重派。</p>
+      </div>
+      <div id="collect">
+        <div id="pending" hidden>
+          <span>待确认门牌</span> <strong id="proposed"></strong>
+          <p id="consent"></p>
+          <div class="actions">
+            <button type="button" class="primary" id="approve">确认修改</button>
+            <button type="button" id="reject">取消</button>
+          </div>
+        </div>
+        <div class="examples" aria-label="试用台词">
+          <button type="button" data-utterance="四零二">试说「四零二」</button>
+          <button type="button" data-utterance="不是四零二，是五零二">不是四零二，是五零二</button>
+        </div>
+        <form id="form">
+          <label for="utterance" class="sub">请只用虚构门牌，不要输入真实地址或电话。</label>
+          <div class="actions">
+            <input id="utterance" maxlength="160" placeholder="例如：五零二" autocomplete="off">
+            <button type="submit" class="primary">发送</button>
+          </div>
+        </form>
+        <div class="row voice">
+          <button type="button" id="mic">开始说话</button>
+          <label><input id="speak" type="checkbox"> 播报回复</label>
+        </div>
+        <p class="sub" id="mic-status" role="status"></p>
+        <details><summary>语音与隐私</summary>
+          <p>浏览器可能由其服务商在线处理语音。本页不录音，不保存音频或对话原文。识别结果只会填入文本框，请核对后再发送。</p>
+        </details>
+      </div>
+      <button type="button" class="wide" id="next" hidden>开始新演练</button>
+      <p class="warn" id="error" role="alert"></p>
+    </section>
+    <section class="card" aria-labelledby="outcome-title" id="outcome" tabindex="-1">
+      <div class="row">
+        <h2 id="outcome-title"><span class="num">02</span> 履约跟踪</h2>
+        <span class="chip" id="state">待确认</span>
+      </div>
+      <div id="progress" aria-live="polite"></div>
+      <div id="actions" class="actions"></div>
+      <p class="warn" id="tracking-error" role="alert"></p>
+      <p class="sub">每个回执都由你模拟触发。客户确认不等于承运商接单，只有模拟签收才算结案。</p>
+    </section>
+  </div>
+  <section class="card records" aria-labelledby="tickets-title">
+    <div class="row">
+      <h2 id="tickets-title">本机工单 <span id="count">0</span></h2>
+      <button class="quiet" id="clear" type="button" hidden>清除本机记录</button>
+    </div>
+    <p class="sub">最近 20 轮演练，点击可继续跟进。只保存在此浏览器。</p>
+    <div id="tickets"></div>
+  </section>
+  <section class="card compare" id="compare" aria-labelledby="compare-title">
+    <div class="row">
+      <h2 id="compare-title">30 票模拟对照</h2>
+      <label>人工耗时
+        <select id="delay" aria-label="假设人工处理耗时">
+          <option value="0">0 分钟</option><option value="30">30 分钟</option><option value="60" selected>60 分钟</option>
+        </select>
+      </label>
+    </div>
+    <p class="sub">同一批虚构包裹，两种分流方式。修改人工处理时长，观察有多少票错过截单。</p>
+    <table>
+      <thead><tr><th scope="col">指标</th><th scope="col">全部人工</th><th scope="col">按规则分流</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <p id="delta" role="status"></p>
+    <details><summary>计算假设与逐票明细</summary>
+      <p>30 票均缺门牌，原承诺今日 20:00 前。可补录的 18 票已确认，另 12 票必须人工核验。误放率 = 必须核验却自动放行数 ÷ 必须核验数。</p>
+      <p>假设全人工逐票等待所选时长，规则可直接分流的票不等待。16:00 起申请算次日；当日批次 18:30 签收，次日批次明早 10:30 签收。03 号重派失败，必须核验的 12 票当天不结案。</p>
+      <p>观察时点为今日 20:01，未签收都计入原承诺超时，包括已改约明日的票。只用于验证规则，不能推断真实时效、成本或收益。</p>
+      <div class="scroller"><table class="audit">
+        <thead><tr><th>编号 / 时间</th><th>情境</th><th>预期</th><th>人工</th><th>规则</th></tr></thead>
+        <tbody id="audit"></tbody>
+      </table></div>
+    </details>
+  </section>
+  <footer>仅用模拟数据和时间 · 不拨打电话 · 不接入真实物流系统</footer>
+  <noscript>本演示需要浏览器启用 JavaScript。</noscript>
+</main>
+</body>
+</html>

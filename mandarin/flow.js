@@ -24,13 +24,14 @@
   }
   function unitFrom(text) {
     let s = normalize(text).replace(/^[，。！？、,.!?；;：:\s]+|[，。！？、,.!?；;：:\s]+$/gu, "");
-    if (/不是.*(?:是|而是)/u.test(s)) s = s.replace(/^.*?不是.*?(?:而是|是)/u, "");
+    const correction = /^不是\s*([\d零〇○洞一幺二两三四五六七八九十百千]+[A-Ha-h]?)\s*[,，、]?\s*(?:而是|是)\s*(.+)$/u.exec(s);
+    if (correction && unitFrom(correction[1])) s = correction[2];
     s = s.replace(/[\s]/gu, "").replace(/^(?:(?:请)?(?:帮我)?(?:更改|改成|改为|换成|更新为|门牌号是|门牌号|房号是|房号|是|正确的门牌号是|我说的是))+/u,"")
       .replace(/(?:号房|号|室|房间|房|好了|就好)$/u,"");
     const m = /^([\d零〇○洞一幺二两三四五六七八九十百千]+)([A-Ha-h]?)$/u.exec(s);
     if (!m) return null;
     const n = number(m[1]);
-    return n && n !== "0" && n.length <= 5 ? n + m[2].toUpperCase() : null;
+    return n && !/^0+$/.test(n) && n.length <= 5 ? n + m[2].toUpperCase() : null;
   }
   function fresh() { return {phase:"collect", pending:null}; }
   function reduce(state, raw, save) {
@@ -44,13 +45,13 @@
       if (!state.pending) return {state:fresh(),text:"还没有待确认的门牌号。请先说出正确门牌号。"};
       try {
         const ticket = save(state.pending);
-        return {state:{phase:"done",pending:null},ticket,text:"已保存模拟工单，门牌号是 " + ticket.unit + "。真实快递没有被修改。"};
+        return {state:{phase:"done",pending:null},ticket,text:"已保存模拟工单，门牌号是 " + ticket.unit + "。还需要申请重派。"};
       } catch {
         return {state, text:"浏览器未能保存工单。这次没有显示保存成功。请允许网站存储后再确认。"};
       }
     }
     const unit = unitFrom(raw);
-    if (unit) return {state:{phase:"confirm",pending:unit},text:"我复述一下：门牌号改为 " + unit + "。对吗？请说「确认修改」或「取消」。"};
+    if (unit) return {state:{phase:"confirm",pending:unit},text:"我复述一下：门牌号改为 " + unit + "。对吗？请核对派送窗口，再选「确认修改」或「取消」。"};
     if (state.pending) return {state:fresh(),text:"这句话我不确定，已撤下待确认的号码，没有保存。请重新说正确的门牌号。"};
     return {state:fresh(),text:"只需要门牌号，例如「五零二」或「502B」。请勿说真实姓名、手机号或完整地址。"};
   }
