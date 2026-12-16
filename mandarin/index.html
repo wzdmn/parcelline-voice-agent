@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="ParcelLine 普通话语音原型：复诵确认后才生成模拟工单。"><title>ParcelLine · 普通话语音实验台</title><link rel="stylesheet" href="theme.css"><script defer src="flow.js"></script><script defer src="app.js"></script></head>
+<body><main>
+<header><div class="mark" aria-hidden="true">PL</div><div><b>PARCELLINE</b><span>普通话语音实验台</span></div><div class="badge">模拟环境</div></header>
+<section class="hero" aria-labelledby="headline"><p class="eyebrow">配送异常 / 缺少门牌</p><h1 id="headline">先听清，<br>再改门牌。</h1><p>试试用普通话修正门牌号。系统会先复述，你明确确认后，才会生成工单。</p><div class="parcel"><span>演示包裹 <strong>PL3003</strong></span><span class="flag">派送未完成</span></div></section>
+<div class="layout">
+<section aria-labelledby="dialog-title" class="card">
+<div class="cardhead"><div><p class="eyebrow">会话</p><h2 id="dialog-title">配送助手</h2></div><button class="minor" type="button" id="reset">重新演练</button></div>
+<div id="chat" class="chat" role="log" aria-live="polite"></div>
+<div id="pending" class="pending" hidden><span>待确认</span><strong id="proposed"></strong><div class="buttons"><button type="button" class="primary" id="approve">确认修改</button><button type="button" class="minor" id="reject">取消</button></div></div>
+<div class="examples" aria-label="试用台词"><button type="button" data-utterance="四零二">试说「四零二」</button><button type="button" data-utterance="不是四零二，是五零二">试说「不是四零二，是五零二」</button></div>
+<form id="form"><label for="utterance">输入普通话文本</label><div class="inputline"><input id="utterance" maxlength="160" placeholder="例如：五零二" autocomplete="off"><button type="submit" class="primary">发送</button></div></form>
+<div class="voice"><button type="button" id="mic">开始说话</button><label><input id="speak" type="checkbox"> 播报回复</label></div>
+<p class="hint" id="mic-status" role="status">点「开始说话」后允许麦克风。识别结果会先填进输入框，不会自动发送。</p>
+<details id="privacy"><summary>麦克风与隐私说明</summary><p>语音由设备或浏览器的语音服务识别，浏览器可能把音频发给其语音服务商。本网页不录音、不上传或保存录音。请只用演示号码，不要输入真实地址、姓名或电话号码。</p></details>
+</section>
+<aside class="card" aria-labelledby="tickets-title"><div class="cardhead"><div><p class="eyebrow">本机记录</p><h2 id="tickets-title">模拟工单</h2></div><span class="count" id="count">0</span></div>
+<p class="hint">每次明确确认才新增一张。保存在当前浏览器，刷新后可查，不会同步到其他设备。</p>
+<div id="tickets" aria-live="polite"></div><button class="minor" id="clear" type="button" hidden>清除本机演示记录</button></aside>
+</div><footer>独立演示 · 不拨打电话 · 不连接真实物流系统</footer>
+</main></body></html>

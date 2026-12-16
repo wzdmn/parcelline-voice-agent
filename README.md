@@ -8,6 +8,10 @@ the call. ParcelLine turns that moment into a verifiable demo ticket.
 path targets Twilio Conversation Relay and needs separate deployment and a
 real call test. No redelivery, human transfer or carrier update takes place.
 
+## 普通话手机演示
+
+试用「缺门牌号」的改约前确认流程。支持浏览器语音识别或文本输入，确认后保存本机模拟工单。无需 Twilio。见[中文版说明](MANDARIN.md)。
+
 ## Try it in 30 seconds (no Twilio account, no installs)
 
 From the repository root, use Python 3.10+ with SQLite. On Windows, replace
