@@ -1,0 +1,40 @@
+#replay { scroll-margin-top:12px }
+.h-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:15px 0 12px }
+.h-toolbar select { margin:0 }
+.h-toolbar input { max-width:100%; min-width:0 }
+#h-summary { font-weight:650; font-size:.96rem }
+#h-list { display:flex; gap:7px; flex-wrap:wrap; margin:12px 0; max-height:156px; overflow:auto; padding:4px }
+#h-list button { padding:7px 12px; font-size:.9rem }
+#h-list button[aria-pressed=true] { background:var(--teal); color:#fff }
+#h-detail { border:1px solid var(--line); border-radius:13px; overflow:hidden }
+.h-advice { padding:14px 17px; background:var(--mint) }
+.h-advice h3 { margin:0; font-size:1.15rem }
+.h-advice .row { margin-bottom:4px }
+.h-stages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:15px 17px; gap:14px }
+.h-stages span { display:block; color:var(--sub); font-size:.87rem }
+.h-stages strong { display:block; margin-top:3px; font-size:1.07rem; color:var(--ink) }
+#h-tail { margin:0 17px 8px; color:var(--amber); font-size:.9rem }
+#h-log { list-style:none; margin:0; padding:0 17px 10px; max-height:185px; overflow:auto }
+#h-log li { display:grid; grid-template-columns:1fr 2fr 1.3fr; gap:6px; border-top:1px solid var(--line); padding:7px 0; font-size:.91rem; align-items:baseline }
+#h-log small { color:var(--sub); font-size:.84rem }
+#h-compare { margin-top:12px }
+#h-file { min-width:0; max-width:100%; width:100%; padding:8px }
+#h-download { display:inline-block; font-weight:650; text-decoration:underline; padding:8px 0 }
+@media (max-width:750px) {
+  header nav { flex-wrap:wrap; gap:8px }
+  .h-toolbar button { padding-inline:9px }
+  .h-stages { gap:8px; padding:11px; grid-template-columns:1fr 1fr }
+  .h-stages span:first-child { grid-column:1/-1 }
+  .h-stages strong { font-size:1rem }
+  .h-advice { padding:12px }
+  #h-tail { margin:0 11px 8px }
+  #h-log { padding-inline:11px }
+  #h-log li { display:flex; flex-wrap:wrap; gap:2px 8px }
+  #h-log span { width:100%; order:3 }
+}
+@media (max-width:570px) {
+  header nav { display:grid; grid-template-columns:repeat(2,1fr); gap:0 10px }
+  header nav a { min-height:38px }
+  .h-toolbar { gap:6px }
+  .h-toolbar input { flex:1 }
+}

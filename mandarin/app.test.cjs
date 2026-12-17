@@ -245,3 +245,64 @@ test("page: refused storage and stale tab cannot promote a pending receipt", () 
   assert.match(ui.get("r-status").textContent,/超时/);
   assert.equal(ui.get("r-accepted").textContent,"0");
 });
+
+test("page: example back/forward, ticket selection and empty snapshot preserve the active draft",()=>{
+  const {get,read,send}=boot();
+  const h=key=>get("h-"+key);
+  send("五零二");
+  assert.match(h("summary").textContent,/15:30 可见 5 票/);
+  assert.equal(h("log").children.length,1);
+  assert.equal(h("work").textContent,"未知");
+  assert.match(h("wait").textContent,/10 分钟，仍在等/);
+  h("next").onclick();
+  assert.match(h("title").textContent,/接单回执晚到/);
+  assert.equal(h("wait").textContent,"14 分钟");
+  assert.equal(h("work").textContent,"6 分钟");
+  assert.equal(h("lag").textContent,"8 分钟");
+  assert.match(h("tail").textContent,/去重 1 条/);
+  h("back").onclick();
+  assert.equal(h("log").children.length,1);
+  h("list").children[1].onclick();
+  assert.match(h("owner").textContent,/站点值班长/);
+  h("time").value="00:00"; h("time").onchange();
+  assert.equal(h("detail").hidden,true);
+  assert.equal(h("title").textContent,"");
+  assert.equal(h("log").children.length,0);
+  h("reset").onclick();
+  assert.equal(h("time").value,"15:30");
+  assert.equal(get("proposed").textContent,"502");
+  assert.equal(read().length,0);
+});
+
+test("page: CSV import is isolated, template is synthetic, no labels persist and resets beat pending reads",async()=>{
+  const storage=new Map();
+  const {get}=boot(storage);
+  const h=key=>get("h-"+key);
+  const template=h("download").href;
+  const header=decodeURIComponent(template.split(",")[1]).split("\n")[0];
+  const source=header+"\nT798,A,E014,sent,D0-11:27,D0-11:27,D0-15:45";
+  const loadFile=(text,size=200)=>{
+    h("file").files=[{text,size}];
+    return h("file").onchange();
+  };
+  await loadFile(async()=>source);
+  assert.match(h("source").textContent,/本地导入/);
+  assert.match(h("title").textContent,/T798/);
+  assert.equal(h("time").value,"11:27");
+  assert.equal(template,h("download").href);
+  assert.doesNotMatch(template,/T798/);
+  await loadFile(async()=>source+",PIIexample");
+  assert.match(h("error").textContent,/未导入/);
+  assert.doesNotMatch(h("error").textContent,/PIIexample/);
+  assert.match(h("title").textContent,/T798/);
+  let reads=0;
+  await loadFile(()=>++reads,65537);
+  assert.equal(reads,0);
+  let release;
+  const pending=loadFile(()=>new Promise(resolve=>{release=resolve;}));
+  h("reset").onclick(); release(source); await pending;
+  assert.match(h("title").textContent,/T001/);
+  assert.equal(h("error").textContent,"");
+  assert.equal(h("file").value,"");
+  assert.equal(storage.size,0);
+});
