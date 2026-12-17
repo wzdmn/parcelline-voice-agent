@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策、有限容量排队、回执超时和交接。">
+  <meta name="description" content="ParcelLine 末端履约工作台：用模拟包裹演练门牌补录、重派决策、有限容量排队、回执交接与历史异常回放。">
   <title>ParcelLine · 末端履约工作台</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="queue.css">
   <link rel="stylesheet" href="receipts.css">
+  <link rel="stylesheet" href="replay.css">
   <script defer src="flow.js"></script>
   <script defer src="ops.js"></script>
   <script defer src="cases.js"></script>
@@ -16,12 +17,15 @@
   <script defer src="app.js"></script>
   <script defer src="queue.js"></script>
   <script defer src="queue-ui.js"></script>
+  <script defer src="replay.js"></script>
+  <script defer src="replay-ui.js"></script>
 </head>
 <body>
 <main>
   <header>
     <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#19665b" d="M2 9 18 0l16 9v18L18 36 2 27z"/><path fill="none" stroke="#fff" stroke-width="2" d="m2 9 16 9 16-9M18 18v18"/><path fill="#f5ab51" d="M10 4.5 26 13.5v7l4-2.25v-7L14 2.25z"/></svg>ParcelLine</div>
     <nav aria-label="模拟实验">
+      <a href="#replay">异常回放 <span aria-hidden="true">↘</span></a>
       <a href="#receipts">回执跟进 <span aria-hidden="true">↘</span></a>
       <a href="#queue">多票调度 <span aria-hidden="true">↘</span></a>
       <a href="#compare">30 票对照 <span aria-hidden="true">↘</span></a>
@@ -161,6 +165,55 @@
       <p>本页只按收到时点判断当时能做什么。即使接单发生得早，也不能让当时还没看到回执的人提前作决定。所有路径均不发消息、不联系承运商。</p>
     </details>
   </section>
+  <section class="card" id="replay" tabindex="-1" aria-labelledby="h-heading">
+    <div class="row">
+      <h2 id="h-heading">异常回放 · 当时该催哪一票？</h2>
+      <span class="chip" id="h-source"></span>
+    </div>
+    <p class="sub">只看站点在这一刻已收到的记录。<span id="h-tip">样例中先选 T001，前进 5 分钟，再回看等待时间花在了哪里。</span>下方是建议，不会发起催单或改派。</p>
+    <div class="h-toolbar">
+      <select id="h-day" aria-label="回放日期"><option value="0">首日</option><option value="1">次日</option></select>
+      <input type="time" id="h-time" aria-label="回放时间" step="60" value="15:30" autocomplete="off">
+      <button type="button" id="h-back">退回 5 分钟</button>
+      <button type="button" id="h-next" class="primary">前进 5 分钟</button>
+      <button type="button" id="h-reset" class="quiet">清空导入，恢复样例</button>
+    </div>
+    <p id="h-summary" role="status"></p>
+    <div id="h-list" role="group" aria-label="选择异常票"></div>
+    <p id="h-empty" class="sub"></p>
+    <div id="h-detail" aria-live="polite">
+      <div class="h-advice">
+        <div class="row">
+          <h3 id="h-title"></h3>
+          <span class="eyeline" id="h-owner"></span>
+        </div>
+        <p id="h-task"></p>
+      </div>
+      <div class="h-stages">
+        <span>站点等回执<strong id="h-wait"></strong></span>
+        <span>提交 → 承运商响应<strong id="h-work"></strong></span>
+        <span>响应 → 站点收到<strong id="h-lag"></strong></span>
+      </div>
+      <p id="h-tail"></p>
+      <ol id="h-log" aria-label="可见的历史记录，按收到时间排序"></ol>
+    </div>
+    <p id="h-compare" class="sub"></p>
+    <details>
+      <summary>怎么判断该催、该转人工？</summary>
+      <p>示例规则：没有接单或拒单回执，满 10 分钟建议催查，满 25 分钟转值班长。接单回执晚到须人工核实，拒单、冲突和承诺期过后无签收凭证也转人工。只有签收凭证才能计入签收。建议不是历史上已执行的动作。</p>
+      <p>站点等待 = 提交到响应 + 响应到收到。尚未收到时只显示已等时间，不能推断承运商没处理。对照只统计仍在等回执的票，含已建议升级的票，不包括证据不全、冲突或已签收的票。此处只回放一票中的一次申请，与本机工单相互独立。</p>
+    </details>
+    <details>
+      <summary>导入脱敏 CSV · 仅在本页读取</summary>
+      <p>仅用有权处理、已在本地转换为模板代号的事件。不要使用原始运单、姓名、电话、门牌或备注。回放不上传文件，不写入浏览器存储；恢复样例或刷新即清空。模板下载始终是虚构样例。</p>
+      <a id="h-download" download="parcelline-replay-sample.csv">下载 CSV 模板</a>
+      <p>UTF-8，最多 64 KiB、50 票、500 行事件。票号 T001、事件 E001 均用字母加三位数字。每票只抽取一次申请 A 或 B，sent 行填写原承诺，其余填短横线。D0 为首日，D1 为次日。只接受模板七列。</p>
+      <p>sent 提交 · ack 接单 · verify 查单核实 · reject 拒单 · signed 签收 · scan 在站扫描。核实只用于已收到接单回执的申请。</p>
+      <label for="h-file">选择脱敏事件 CSV</label>
+      <input type="file" accept=".csv,text/csv" id="h-file" autocomplete="off">
+      <p class="warn" id="h-error" role="alert"></p>
+    </details>
+  </section>
   <section class="card records" aria-labelledby="tickets-title">
     <div class="row">
       <h2 id="tickets-title">本机工单 <span id="count">0</span></h2>
@@ -253,7 +306,7 @@
       </table></div>
     </details>
   </section>
-  <footer>仅用模拟数据和时间 · 不拨打电话 · 不接入真实物流系统</footer>
+  <footer>默认使用模拟数据和时间 · 不拨打电话 · 不接入真实物流系统</footer>
   <noscript>本演示需要浏览器启用 JavaScript。</noscript>
 </main>
 </body>

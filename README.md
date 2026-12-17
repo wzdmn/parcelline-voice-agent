@@ -14,6 +14,8 @@ real call test. No redelivery, human transfer or carrier update takes place.
 
 **[回执跟进与交班](MANDARIN.md#回执跟进与交班)**：承运商 15:26 已经接单，站点却到 15:34 才收到消息。15:30 该不该再派一票？试试超时核单、重复回执、跨班交接和撤销后改约，看看哪一步才允许向客户确认窗口。
 
+**[异常单历史回放](MANDARIN.md#异常单历史回放)**：选 T001，从 15:30 前进 5 分钟。站点等了 14 分钟，承运商处理占 6 分钟，回执传回又用了 8 分钟。站点当时知道什么，决定这票要不要催查。可下载虚构 CSV 模板，在浏览器本地回放已脱敏的单次申请事件；不上传数据、不执行催单。
+
 ## Try it in 30 seconds (no Twilio account, no installs)
 
 From the repository root, use Python 3.10+ with SQLite. On Windows, replace
